@@ -65,7 +65,67 @@ export type MatchFull = {
 	numberOfShotByMatch: number;
 	teamAmineSide: MatchTeamEntry[];
 	teamRobinSide: MatchTeamEntry[];
+	/** Set for a game of a series; null for a single match. */
+	seriesId: number | null;
+	gameNumber: number | null;
+	/** Stored for matches ended since the series feature; null before. */
+	teamARemainingCups: number | null;
+	teamBRemainingCups: number | null;
+	/**
+	 * Series context of this game (`GET /api/match/:id` only).
+	 * Optional until the endpoint returns it (series phase 2).
+	 */
+	series?: MatchSeriesInfo | null;
 };
+
+// ---- Best-of series (docs/features/best-of-series.md §4.2) ----
+
+export type SeriesStatus = 'ONGOING' | 'FINISHED';
+export type SeriesTeam = 1 | 2;
+
+/** Series seen from one of its games: the score is given by this game's sides. */
+export type MatchSeriesInfo = {
+	id: number;
+	bestOf: number;
+	gameNumber: number;
+	status: SeriesStatus;
+	/** Series score, with the team on side A in this game on the left. */
+	score: { sideA: number; sideB: number };
+};
+
+export type SeriesSummary = {
+	id: number;
+	bestOf: number;
+	status: SeriesStatus;
+	createdAt: string;
+	endedAt: string | null;
+	winnerTeam: SeriesTeam | null;
+	forfeit: boolean;
+	forfeitedBy: SeriesTeam | null;
+	team1: Player[];
+	team2: Player[];
+	score: { team1: number; team2: number };
+	eloVariationTeam1: number | null;
+	eloVariationTeam2: number | null;
+	/** The game in progress, if any. */
+	currentGameId: number | null;
+};
+
+export type SeriesGame = {
+	id: number;
+	gameNumber: number;
+	status: string; // ONGOING | FINISHED | ABANDONED
+	createdAt: string;
+	numberOfShotByMatch: number;
+	winnerA: boolean;
+	winnerB: boolean;
+	teamARemainingCups: number | null;
+	teamBRemainingCups: number | null;
+	/** Team playing on side A (« Amine side ») in this game. */
+	teamOnA: SeriesTeam;
+};
+
+export type SeriesFull = SeriesSummary & { games: SeriesGame[] };
 
 export type Shot = {
 	player: string;
@@ -108,6 +168,29 @@ export type RecentMatch = {
 	won: boolean;
 	eloVariation: number | null;
 };
+
+/** A finished single match in a player's history. */
+export type RecentMatchEntry = RecentMatch & { kind: 'match' };
+
+/** A finished series in a player's history: one entry for all its games. */
+export type RecentSeriesEntry = {
+	kind: 'series';
+	id: number;
+	endedAt: string;
+	bestOf: number;
+	/** Games won by the player's team, and by the other team. */
+	score: { own: number; opponent: number };
+	forfeit: boolean;
+	opponents: Player[];
+	won: boolean;
+	eloVariation: number | null;
+};
+
+/**
+ * Entry of `PlayerDetail.recentMatches` once series exist.
+ * The endpoint switches to it in series phase 2.
+ */
+export type RecentEntry = RecentMatchEntry | RecentSeriesEntry;
 
 export type PlayerDetail = Player & {
 	matchesPlayed: number;

@@ -2,36 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import type { Prisma } from '@prisma/client';
 import prisma from '$lib/prisma';
-
-// Elo calculation with cups remaining
-function calculateElo(
-	playerElo: number,
-	opponentElo: number,
-	{
-		didWin,
-		playerCupsRemaining,
-		opponentCupsRemaining,
-		k = 120
-	}: {
-		didWin: boolean;
-		playerCupsRemaining: number; // 0..10
-		opponentCupsRemaining: number; // 0..10
-		k?: number;
-	}
-) {
-	// Expected score based on rating difference
-	const expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
-
-	// Base outcome (1 = win, 0 = loss)
-	const outcome = didWin ? 1 : 0;
-
-	// Margin factor from the cups remaining difference, 0..1:
-	//   - equal cups remaining → 0 (multiplier 0.6, the minimum)
-	//   - 10 cups difference → 1 (multiplier 1)
-	const margin = Math.min(Math.abs(playerCupsRemaining - opponentCupsRemaining), 10) / 10;
-
-	return Math.round(k * (outcome - expected) * (0.6 + 0.4 * margin));
-}
+import { calculateMatchElo, teamRating } from '$lib/server/elo';
 
 async function upsertPlayerStatistics(playerId: number) {
 	// Aggregate global stats to keep a single source of truth
@@ -132,18 +103,16 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const teamAScore = winner === 'A' ? 1 : 0;
 	const teamBScore = winner === 'B' ? 1 : 0;
 
-	const TeamAElo =
-		match.teamAmineSide.reduce((sum, p) => sum + p.player.elo, 0) / match.teamAmineSide.length;
-	const TeamBElo =
-		match.teamRobinSide.reduce((sum, p) => sum + p.player.elo, 0) / match.teamRobinSide.length;
+	const TeamAElo = teamRating(match.teamAmineSide.map((p) => p.player.elo));
+	const TeamBElo = teamRating(match.teamRobinSide.map((p) => p.player.elo));
 
-	const eloVariationTeamA = calculateElo(TeamAElo, TeamBElo, {
+	const eloVariationTeamA = calculateMatchElo(TeamAElo, TeamBElo, {
 		didWin: teamAScore === 1,
 		playerCupsRemaining: teamARemainingCupsFinal,
 		opponentCupsRemaining: teamBRemainingCupsFinal
 	});
 
-	const eloVariationTeamB = calculateElo(TeamBElo, TeamAElo, {
+	const eloVariationTeamB = calculateMatchElo(TeamBElo, TeamAElo, {
 		didWin: teamBScore === 1,
 		playerCupsRemaining: teamBRemainingCupsFinal,
 		opponentCupsRemaining: teamARemainingCupsFinal
