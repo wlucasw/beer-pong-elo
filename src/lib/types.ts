@@ -72,8 +72,8 @@ export type MatchFull = {
 	teamARemainingCups: number | null;
 	teamBRemainingCups: number | null;
 	/**
-	 * Series context of this game (`GET /api/match/:id` only).
-	 * Optional until the endpoint returns it (series phase 2).
+	 * Series context of this game: set (or null) by `GET /api/match/:id` only;
+	 * list endpoints leave it out.
 	 */
 	series?: MatchSeriesInfo | null;
 };
@@ -126,6 +126,9 @@ export type SeriesGame = {
 };
 
 export type SeriesFull = SeriesSummary & { games: SeriesGame[] };
+
+/** A shot of a series game (`GET /api/series/:id/shots`). */
+export type SeriesShot = ShotRecap & { matchId: number; gameNumber: number };
 
 export type Shot = {
 	player: string;
@@ -198,7 +201,7 @@ export type PlayerDetail = Player & {
 	losses: number;
 	winPercent: number;
 	accuracy: number;
-	recentMatches: RecentMatch[];
+	recentMatches: RecentEntry[];
 };
 
 export type PlayerStats = {
@@ -221,7 +224,7 @@ export type PlayerWithStats = Player & {
 	bounceShotsPerGame: number;
 	opponentsAccuracyDiff: number;
 	counterAccuracy: number;
-	recentMatches: RecentMatch[];
+	recentMatches: RecentEntry[];
 };
 
 export type PlayerLeaderboard = Player & {

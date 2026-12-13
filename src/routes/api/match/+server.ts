@@ -2,13 +2,20 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import prisma from '$lib/prisma';
 import type { MatchFull, ShotStat } from '$lib/types';
+import { ApiError } from '$lib/server/http';
+import { parseTeams } from '$lib/server/validation';
 
-// GET /api/match?finished=1
+// GET /api/match?finished=1&standalone=1
+// finished: status FINISHED only; standalone: no game of a series
 export const GET: RequestHandler = async ({ url }) => {
 	try {
 		const finishedOnly = url.searchParams.has('finished');
+		const standaloneOnly = url.searchParams.has('standalone');
 		const matches = await prisma.match.findMany({
-			where: finishedOnly ? { status: 'FINISHED' } : undefined,
+			where: {
+				...(finishedOnly ? { status: 'FINISHED' } : {}),
+				...(standaloneOnly ? { seriesId: null } : {})
+			},
 			orderBy: { createdAt: 'desc' },
 			include: {
 				teamAmineSide: { include: { player: true } },
@@ -48,6 +55,13 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		if (teamAmine.length === 0 || teamRobin.length === 0 || !numberOfShotByMatch) {
 			return json({ error: 'Missing required fields' }, { status: 400 });
+		}
+		// Same player on both sides → 400 (backend caveat 10)
+		try {
+			parseTeams(teamAmine, teamRobin);
+		} catch (err) {
+			if (err instanceof ApiError) return json({ error: err.message }, { status: err.status });
+			throw err;
 		}
 
 		const match = await prisma.match.create({

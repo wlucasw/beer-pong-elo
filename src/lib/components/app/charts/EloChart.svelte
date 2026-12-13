@@ -3,7 +3,8 @@
 	import { scaleLinear, scaleTime } from 'd3-scale';
 	import * as Chart from '$lib/components/ui/chart';
 	import ChartDataTooltip from './ChartDataTooltip.svelte';
-	import type { RecentMatch } from '$lib/types';
+	import type { RecentEntry } from '$lib/types';
+	import { entryDate } from '$lib/recent';
 	import { cn } from '$lib/utils';
 	import { formatDate, formatElo, formatSigned, formatTime } from '$lib/format';
 
@@ -13,7 +14,8 @@
 		xMode = 'index',
 		startingElo = 1000
 	}: {
-		matches: RecentMatch[];
+		/** Single matches and whole series: a series is one point (its Elo moves once). */
+		matches: RecentEntry[];
 		xMode?: 'index' | 'date';
 		startingElo?: number;
 	} = $props();
@@ -28,14 +30,14 @@
 
 	const series = $derived.by<Point[]>(() => {
 		const sorted = [...matches].sort(
-			(a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+			(a, b) => new Date(entryDate(a)).getTime() - new Date(entryDate(b)).getTime()
 		);
 		if (!sorted.length) return [];
 		let elo = startingElo;
 		const points: Point[] = [
 			{
 				index: 0,
-				date: new Date(new Date(sorted[0].createdAt).getTime() - 1000),
+				date: new Date(new Date(entryDate(sorted[0])).getTime() - 1000),
 				elo,
 				variation: null,
 				opponents: ''
@@ -45,7 +47,7 @@
 			elo += m.eloVariation ?? 0;
 			points.push({
 				index: i + 1,
-				date: new Date(m.createdAt),
+				date: new Date(entryDate(m)),
 				elo,
 				variation: m.eloVariation,
 				opponents: m.opponents.map((o) => o.name).join(', ')

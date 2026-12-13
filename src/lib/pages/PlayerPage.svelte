@@ -6,6 +6,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { CupAccuracyPoint, PlayerDetail, PlayerStats } from '$lib/types';
 	import { goTo } from '$lib/router';
+	import { entryDate, entryHref } from '$lib/recent';
 	import { cn } from '$lib/utils';
 	import {
 		formatDate,
@@ -85,7 +86,7 @@
 	const played = $derived(stats?.matchesPlayed ?? 0);
 	const recentMatches = $derived(
 		[...(player?.recentMatches ?? [])].sort(
-			(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+			(a, b) => new Date(entryDate(b)).getTime() - new Date(entryDate(a)).getTime()
 		)
 	);
 </script>
@@ -213,9 +214,15 @@
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
-							{#each recentMatches as match (match.id)}
-								<Table.Row class="cursor-pointer" onclick={() => goTo(`/match/${match.id}/recap`)}>
-									<Table.Cell class="tabular-nums">{formatDate(match.createdAt)}</Table.Cell>
+							<!-- Series rows get their own look in series phase 4 -->
+							{#each recentMatches as match (`${match.kind}-${match.id}`)}
+								<Table.Row class="cursor-pointer" onclick={() => goTo(entryHref(match))}>
+									<Table.Cell class="tabular-nums">
+										{formatDate(entryDate(match))}
+										{#if match.kind === 'series'}
+											<Badge variant="neutral" class="ml-1">BO{match.bestOf}</Badge>
+										{/if}
+									</Table.Cell>
 									<Table.Cell class="max-w-40 truncate">
 										{match.opponents.map((o) => o.name).join(' & ')}
 									</Table.Cell>
