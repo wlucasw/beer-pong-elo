@@ -7,6 +7,7 @@
 	export let players: { playerId: number; player: { name: string } }[];
 	export let cups: number[][];
 	export let selectedCups: number[];
+	export let selectedSide: 'A' | 'B' | null = null;
 	export let isHit: (cup: number) => boolean;
 	export let isMyTurn: boolean;
 	export let onRecordShot: (playerId: number, hit: boolean, team: 'A' | 'B') => void;
@@ -14,18 +15,24 @@
 
 	$: colorClass = team === 'A' ? 'text-blue-600' : 'text-red-600';
 
+	$: mySelectedCups = selectedSide === team ? selectedCups : [];
+
 	function onSelectCup(cup: number) {
-		if (selectedCups.includes(cup)) {
+		if (selectedSide !== team) {
+			selectedSide = team;
+			selectedCups = [cup];
+		} else if (selectedCups.includes(cup)) {
 			selectedCups = selectedCups.filter((c) => c !== cup);
 		} else {
 			selectedCups = [...selectedCups, cup];
 		}
+		if (selectedCups.length === 0) selectedSide = null;
 	}
 </script>
 
 <Card class="p-4">
 	<h2 class="mb-2 font-semibold {colorClass}">{teamName}</h2>
-	<CupTriangle {cups} bind:selectedCups {onSelectCup} {isHit} />
+	<CupTriangle {cups} selectedCups={mySelectedCups} {onSelectCup} {isHit} />
 	<div class="mt-2">
 		{#each players as entry}
 			<div class="my-2 flex flex-col sm:flex-row sm:items-center sm:justify-between">
@@ -35,7 +42,7 @@
 						size="xs"
 						class="mb-2"
 						onclick={() => onRecordShot(entry.playerId, true, team)}
-						disabled={selectedCups.length !== 1 || !isMyTurn}
+						disabled={mySelectedCups.length !== 1 || !isMyTurn}
 					>
 						✅ Touché
 					</Button>
@@ -52,7 +59,7 @@
 						size="xs"
 						color="yellow"
 						onclick={() => onRecordBounce(entry.playerId, team)}
-						disabled={selectedCups.length !== 2 || !isMyTurn}
+						disabled={mySelectedCups.length !== 2 || !isMyTurn}
 					>
 						🏓 Rebond
 					</Button>

@@ -14,6 +14,7 @@
 	let match: any = null;
 	let loading = true;
 	let selectedCups: number[] = [];
+	let selectedSide: 'A' | 'B' | null = null;
 
 	let shots: Shot[] = [];
 
@@ -176,6 +177,7 @@
 			}
 		];
 		selectedCups = [];
+		selectedSide = null;
 		const numberOfHitsForTeam = shots
 			.filter((s) => s.team === team)
 			.reduce(
@@ -293,6 +295,7 @@
 			}
 		];
 		selectedCups = [];
+		selectedSide = null;
 		const numberOfHitsForTeam = shots
 			.filter((s) => s.team === team)
 			.reduce(
@@ -337,6 +340,7 @@
 					players={match.teamAmineSide}
 					{cups}
 					bind:selectedCups
+					bind:selectedSide
 					isHit={(cup) => isHitA(cup) && !isLastStandingCup(cup, 'A')}
 					isMyTurn={true}
 					onRecordShot={recordShot}
@@ -348,6 +352,7 @@
 					players={match.teamRobinSide}
 					{cups}
 					bind:selectedCups
+					bind:selectedSide
 					isHit={(cup) => isHitB(cup) && !isLastStandingCup(cup, 'B')}
 					isMyTurn={true}
 					onRecordShot={recordShot}
@@ -360,6 +365,7 @@
 					players={match.teamAmineSide}
 					{cups}
 					bind:selectedCups
+					bind:selectedSide
 					isHit={(cup) => isHitA(cup) && !isLastStandingCup(cup, 'A')}
 					isMyTurn={true}
 					onRecordShot={recordShot}
@@ -372,6 +378,7 @@
 					players={match.teamRobinSide}
 					{cups}
 					bind:selectedCups
+					bind:selectedSide
 					isHit={(cup) => isHitB(cup) && !isLastStandingCup(cup, 'B')}
 					isMyTurn={true}
 					onRecordShot={recordShot}
