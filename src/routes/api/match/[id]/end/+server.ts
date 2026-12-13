@@ -25,11 +25,10 @@ function calculateElo(
 	// Base outcome (1 = win, 0 = loss)
 	const outcome = didWin ? 1 : 0;
 
-	// Margin factor from cups remaining
-	//   - If both at 0 → 0.5 (neutral)
-	//   - If player has more remaining → closer to 1
-	//   - If fewer → closer to 0
-	const margin = Math.abs(playerCupsRemaining - opponentCupsRemaining) / 10;
+	// Margin factor from the cups remaining difference, 0..1:
+	//   - equal cups remaining → 0 (multiplier 0.6, the minimum)
+	//   - 10 cups difference → 1 (multiplier 1)
+	const margin = Math.min(Math.abs(playerCupsRemaining - opponentCupsRemaining), 10) / 10;
 
 	return Math.round(k * (outcome - expected) * (0.6 + 0.4 * margin));
 }
@@ -105,15 +104,10 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Match not found' }, { status: 404 });
 	}
 
-	// Update match status
-	await prisma.match.update({
-		where: { id: matchId },
-		data: {
-			winnerA: winner === 'A',
-			winnerB: winner === 'B',
-			status: 'FINISHED'
-		}
-	});
+	// A match can only be ended once: ending it again would apply the Elo change twice
+	if (match.status === 'FINISHED' || match.winnerA || match.winnerB) {
+		return json({ error: 'Match already ended' }, { status: 409 });
+	}
 
 	const shots = await prisma.shot.findMany({
 		where: { matchId }
@@ -126,10 +120,13 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const teamBRemainingCupsFromDB = 10 - shotWithHitTeamA.length - shotWithBounceTeamA.length;
 	const teamARemainingCupsFromDB = 10 - shotWithHitTeamB.length - shotWithBounceTeamB.length;
 
-	const teamARemainingCupsFinal =
-		teamARemainingCups !== undefined ? teamARemainingCups : teamARemainingCupsFromDB;
-	const teamBRemainingCupsFinal =
-		teamBRemainingCups !== undefined ? teamBRemainingCups : teamBRemainingCupsFromDB;
+	const clampCups = (n: number) => Math.max(0, Math.min(10, n));
+	const teamARemainingCupsFinal = clampCups(
+		teamARemainingCups !== undefined ? Number(teamARemainingCups) : teamARemainingCupsFromDB
+	);
+	const teamBRemainingCupsFinal = clampCups(
+		teamBRemainingCups !== undefined ? Number(teamBRemainingCups) : teamBRemainingCupsFromDB
+	);
 
 	// Update Elo for players
 	const teamAScore = winner === 'A' ? 1 : 0;
@@ -151,25 +148,40 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		playerCupsRemaining: teamBRemainingCupsFinal,
 		opponentCupsRemaining: teamARemainingCupsFinal
 	});
-	// Save elo variations on the match
-	await prisma.match.update({
-		where: { id: matchId },
-		data: {
-			eloVariationTeamA,
-			eloVariationTeamB
-		} as unknown as Prisma.MatchUpdateInput
-	});
-	for (const playerA of match.teamAmineSide) {
-		await prisma.player.update({
-			where: { id: playerA.playerId },
-			data: { elo: playerA.player.elo + eloVariationTeamA }
+	// Save the result, the elo variations and the new ratings all at once.
+	// The status condition stops two simultaneous calls from both applying.
+	try {
+		await prisma.$transaction(async (tx) => {
+			const { count } = await tx.match.updateMany({
+				where: { id: matchId, status: { not: 'FINISHED' } },
+				data: {
+					winnerA: winner === 'A',
+					winnerB: winner === 'B',
+					status: 'FINISHED',
+					eloVariationTeamA,
+					eloVariationTeamB
+				} as unknown as Prisma.MatchUpdateManyMutationInput
+			});
+			if (count === 0) throw new Error('ALREADY_ENDED');
+
+			for (const playerA of match.teamAmineSide) {
+				await tx.player.update({
+					where: { id: playerA.playerId },
+					data: { elo: playerA.player.elo + eloVariationTeamA }
+				});
+			}
+			for (const playerB of match.teamRobinSide) {
+				await tx.player.update({
+					where: { id: playerB.playerId },
+					data: { elo: playerB.player.elo + eloVariationTeamB }
+				});
+			}
 		});
-	}
-	for (const playerB of match.teamRobinSide) {
-		await prisma.player.update({
-			where: { id: playerB.playerId },
-			data: { elo: playerB.player.elo + eloVariationTeamB }
-		});
+	} catch (err) {
+		if (err instanceof Error && err.message === 'ALREADY_ENDED') {
+			return json({ error: 'Match already ended' }, { status: 409 });
+		}
+		throw err;
 	}
 
 	// Compute and upsert Statistics for all players in this match
