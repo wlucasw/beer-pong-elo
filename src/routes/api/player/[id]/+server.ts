@@ -34,7 +34,7 @@ export const GET: RequestHandler = async ({ params }) => {
 		shots.length > 0 ? (shots.filter((shot) => shot.hit).length / shots.length) * 100 : 0;
 
 	const recentMatches: RecentMatch[] = matches
-		.filter((match) => match.winnerA || match.winnerB)
+		.filter((match) => match.status === 'FINISHED')
 		.map((match) => {
 			const isOnTeamA = match.teamAmineSide.some((p) => p.playerId === playerId);
 			const won = (isOnTeamA && match.winnerA) || (!isOnTeamA && match.winnerB);

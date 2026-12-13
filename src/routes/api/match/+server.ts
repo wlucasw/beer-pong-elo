@@ -8,6 +8,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	try {
 		const finishedOnly = url.searchParams.has('finished');
 		const matches = await prisma.match.findMany({
+			where: finishedOnly ? { status: 'FINISHED' } : undefined,
 			orderBy: { createdAt: 'desc' },
 			include: {
 				teamAmineSide: { include: { player: true } },
@@ -16,9 +17,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			}
 		});
 
-		const filtered = finishedOnly ? matches.filter((m) => m.winnerA || m.winnerB) : matches;
-
-		const data = filtered.map(({ Shot, ...match }) => {
+		const data = matches.map(({ Shot, ...match }) => {
 			const byId: Record<number, { hits: number; total: number }> = {};
 			for (const shot of Shot) {
 				byId[shot.playerId] ??= { hits: 0, total: 0 };
@@ -65,7 +64,7 @@ export const POST: RequestHandler = async ({ request }) => {
 						playerId: Number(id)
 					}))
 				},
-				numberOfShotByMatch,
+				numberOfShotByMatch
 			},
 			include: {
 				teamAmineSide: true,

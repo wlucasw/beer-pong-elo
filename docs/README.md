@@ -2,14 +2,14 @@
 
 This folder describes the Beer Pong Elo application well enough to design and build new features without reading the code first.
 
-| Document                               | Content                                                                                                                            |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| [glossary.md](glossary.md)             | Domain vocabulary shared by pages and API (match, side, shot, round, counter, whitelist, stats…)                                   |
-| [frontend.md](frontend.md)             | Client-side app: architecture, routing table, UI kit, features grouped by EPIC, how to add a feature                               |
-| [backend.md](backend.md)               | API endpoints + Prisma: architecture, database schema, endpoint list, scripts, migrations, main features, how to add a feature     |
-| [rounds.md](rounds.md)                 | How turns, rounds and counters (« contres ») are computed while recording, and how they are recomputed afterwards                  |
-| [elo.md](elo.md)                       | The rating formula used when a match ends, with worked examples                                                                    |
-| [../STYLE_GUIDE.md](../STYLE_GUIDE.md) | Design system: colours, type, components, copy; [frontend.md §3](frontend.md#3-ui-kit--design-system) says where it is implemented |
+| Document                         | Content                                                                                                                            |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [glossary.md](glossary.md)       | Domain vocabulary shared by pages and API (match, side, shot, round, counter, whitelist, stats…)                                   |
+| [frontend.md](frontend.md)       | Client-side app: architecture, routing table, UI kit, features grouped by EPIC, how to add a feature                               |
+| [backend.md](backend.md)         | API endpoints + Prisma: architecture, database schema, endpoint list, scripts, migrations, main features, how to add a feature     |
+| [rounds.md](rounds.md)           | How turns, rounds and counters (« contres ») are computed while recording, and how they are recomputed afterwards                  |
+| [elo.md](elo.md)                 | The rating formula used when a match ends, with worked examples                                                                    |
+| [STYLE_GUIDE.md](STYLE_GUIDE.md) | Design system: colours, type, components, copy; [frontend.md §3](frontend.md#3-ui-kit--design-system) says where it is implemented |
 
 ## The application in one paragraph
 

@@ -9,7 +9,11 @@ export const GET: RequestHandler = async () => {
 
 export const POST: RequestHandler = async ({ request }) => {
 	const body = await request.json().catch(() => null);
-	if (!body || !Array.isArray(body.players) || !body.players.every((p: unknown) => typeof p === 'string')) {
+	if (
+		!body ||
+		!Array.isArray(body.players) ||
+		!body.players.every((p: unknown) => typeof p === 'string')
+	) {
 		return json({ error: 'Invalid payload' }, { status: 400 });
 	}
 	setWhitelistedPlayers(body.players);

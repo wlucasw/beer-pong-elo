@@ -8,6 +8,7 @@ export const GET: RequestHandler = async ({ params }) => {
 	if (!playerId || Number.isNaN(playerId)) {
 		return json({ error: 'Invalid player id' }, { status: 400 });
 	}
-	const { byOpponents }: { byOpponents: MatchupApiRow[] } = await computeMatchupsForPlayer(playerId);
+	const { byOpponents }: { byOpponents: MatchupApiRow[] } =
+		await computeMatchupsForPlayer(playerId);
 	return json(byOpponents);
 };

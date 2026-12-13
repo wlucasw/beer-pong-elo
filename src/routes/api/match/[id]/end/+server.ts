@@ -105,7 +105,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	}
 
 	// A match can only be ended once: ending it again would apply the Elo change twice
-	if (match.status === 'FINISHED' || match.winnerA || match.winnerB) {
+	if (match.status !== 'ONGOING') {
 		return json({ error: 'Match already ended' }, { status: 409 });
 	}
 
@@ -153,7 +153,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	try {
 		await prisma.$transaction(async (tx) => {
 			const { count } = await tx.match.updateMany({
-				where: { id: matchId, status: { not: 'FINISHED' } },
+				where: { id: matchId, status: 'ONGOING' },
 				data: {
 					winnerA: winner === 'A',
 					winnerB: winner === 'B',
@@ -192,6 +192,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const uniquePlayerIds = Array.from(new Set(playerIds));
 	await Promise.all(uniquePlayerIds.map((pid) => upsertPlayerStatistics(pid)));
 
-	const response: { message: string; winner: 'A' | 'B' } = { message: 'Match ended successfully', winner };
+	const response: { message: string; winner: 'A' | 'B' } = {
+		message: 'Match ended successfully',
+		winner
+	};
 	return json(response);
 };

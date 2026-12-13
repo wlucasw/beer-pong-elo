@@ -11,7 +11,6 @@ import type {
 	HallOfFamePlayerMatchEntry
 } from '$lib/types';
 
-
 export const GET: RequestHandler = async () => {
 	const [
 		longestGamesRaw,
@@ -107,7 +106,12 @@ export const GET: RequestHandler = async () => {
 		...shortestGamesRaw.map((g) => g.matchId)
 	];
 	const counterMatchIds = mostCountersInGameRaw.map((g) => g.matchId);
-	const [gameDurationMatchDetails, counterMatchDetails, counterScoredPlayers, counterScoredMatches] = await Promise.all([
+	const [
+		gameDurationMatchDetails,
+		counterMatchDetails,
+		counterScoredPlayers,
+		counterScoredMatches
+	] = await Promise.all([
 		prisma.match.findMany({
 			where: { id: { in: longestShortestMatchIds } },
 			include: {
@@ -134,20 +138,22 @@ export const GET: RequestHandler = async () => {
 
 	const MIN_GAMES_FOR_DUO = MIN_GAMES_FOR_CAREER_STAT;
 
-	const duoStatsRaw = await prisma.$queryRaw<Array<{
-		player1Id: number;
-		player2Id: number;
-		player1Name: string;
-		player2Name: string;
-		games: bigint;
-		wins: bigint;
-		totalShots: bigint;
-		hitShots: bigint;
-		player1WinRate: number;
-		player2WinRate: number;
-		player1Accuracy: number;
-		player2Accuracy: number;
-	}>>`
+	const duoStatsRaw = await prisma.$queryRaw<
+		Array<{
+			player1Id: number;
+			player2Id: number;
+			player1Name: string;
+			player2Name: string;
+			games: bigint;
+			wins: bigint;
+			totalShots: bigint;
+			hitShots: bigint;
+			player1WinRate: number;
+			player2WinRate: number;
+			player1Accuracy: number;
+			player2Accuracy: number;
+		}>
+	>`
 		WITH duo_games AS (
 			SELECT LEAST(ta1."playerId", ta2."playerId") AS player1Id,
 			       GREATEST(ta1."playerId", ta2."playerId") AS player2Id,
@@ -225,18 +231,20 @@ export const GET: RequestHandler = async () => {
 		valuePct: Math.round(delta * 1000) / 10
 	});
 
-	const opponentStatsRaw = await prisma.$queryRaw<Array<{
-		playerId: number;
-		opponentId: number;
-		playerName: string;
-		opponentName: string;
-		games: bigint;
-		wins: bigint;
-		matchupWinRate: number;
-		matchupAccuracy: number;
-		playerGlobalWinRate: number;
-		playerGlobalAccuracy: number;
-	}>>`
+	const opponentStatsRaw = await prisma.$queryRaw<
+		Array<{
+			playerId: number;
+			opponentId: number;
+			playerName: string;
+			opponentName: string;
+			games: bigint;
+			wins: bigint;
+			matchupWinRate: number;
+			matchupAccuracy: number;
+			playerGlobalWinRate: number;
+			playerGlobalAccuracy: number;
+		}>
+	>`
 		WITH matchups AS (
 			SELECT ta."playerId" AS playerid, tb."playerId" AS opponentid, m.id AS matchid, m."winnerA" AS won
 			FROM "MatchTeamA" ta
@@ -282,7 +290,10 @@ export const GET: RequestHandler = async () => {
 		JOIN "Statistics" s1 ON s1."playerId" = ma.playerid
 	`;
 
-	type OpponentRow = (typeof opponentStatsRaw)[number] & { winRateDelta: number; accuracyDelta: number };
+	type OpponentRow = (typeof opponentStatsRaw)[number] & {
+		winRateDelta: number;
+		accuracyDelta: number;
+	};
 
 	const opponentRows: OpponentRow[] = opponentStatsRaw.map((r) => ({
 		...r,
@@ -290,7 +301,11 @@ export const GET: RequestHandler = async () => {
 		accuracyDelta: (r.matchupAccuracy ?? 0) - r.playerGlobalAccuracy
 	}));
 
-	const toOpponentEntry = (r: OpponentRow, rank: number, delta: number): HallOfFameOpponentEntry => ({
+	const toOpponentEntry = (
+		r: OpponentRow,
+		rank: number,
+		delta: number
+	): HallOfFameOpponentEntry => ({
 		rank,
 		playerId: r.playerId,
 		playerName: r.playerName,
@@ -305,12 +320,21 @@ export const GET: RequestHandler = async () => {
 		.slice(0, 3);
 
 	const mostBouncesPerGame = [...allStatsForBounce]
-		.map((s) => ({ ...s, bouncesPerGame: s.matchesPlayed > 0 ? s.bounceShots / s.matchesPlayed : 0 }))
+		.map((s) => ({
+			...s,
+			bouncesPerGame: s.matchesPlayed > 0 ? s.bounceShots / s.matchesPlayed : 0
+		}))
 		.sort((a, b) => b.bouncesPerGame - a.bouncesPerGame)
 		.slice(0, 3);
 
 	const toMatchEntry = (
-		m: { id: number; createdAt: Date; winnerA: boolean; teamAmineSide: { player: { name: string } }[]; teamRobinSide: { player: { name: string } }[] },
+		m: {
+			id: number;
+			createdAt: Date;
+			winnerA: boolean;
+			teamAmineSide: { player: { name: string } }[];
+			teamRobinSide: { player: { name: string } }[];
+		},
 		value: number,
 		rank: number
 	): HallOfFameMatchEntry => ({
@@ -365,7 +389,7 @@ export const GET: RequestHandler = async () => {
 			};
 		}),
 		biggestEloSwings: sortedEloSwings.map((m, i) =>
-			toMatchEntry(m as any, Math.abs(m.eloVariationTeamA!), i + 1)
+			toMatchEntry(m, Math.abs(m.eloVariationTeamA!), i + 1)
 		),
 		bestCounterAccuracy: bestCounterAccuracyRaw.map(
 			(s, i): HallOfFamePlayerEntry => ({

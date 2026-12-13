@@ -51,7 +51,7 @@
 			<SideDot {side} />
 			<span class="truncate">{sides[side].tagLabel}</span>
 		</Popover.Trigger>
-		<Popover.Content class="w-auto dark text-base">
+		<Popover.Content class="dark w-auto text-base">
 			{sides[side].names.join(', ')}
 		</Popover.Content>
 	</Popover.Root>
@@ -71,7 +71,7 @@
 {/snippet}
 
 <section
-	class="sticky top-0 z-30 -mx-4 border-b dark border-board-border bg-board px-2 pb-2 text-foreground md:mx-0 md:rounded-b-xl md:border-x"
+	class="dark sticky top-0 z-30 -mx-4 border-b border-board-border bg-board px-2 pb-2 text-foreground md:mx-0 md:rounded-b-xl md:border-x"
 	aria-label="Tableau des scores"
 >
 	<div class="flex items-center gap-1">

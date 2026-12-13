@@ -26,7 +26,7 @@ async function computeOpponentsAccuracyDiff(playerId) {
 		}
 	});
 	if (matches.length === 0) return 0;
-	const matchIds= [];
+	const matchIds = [];
 	const opponentIdsSet = new Set();
 	for (const m of matches) {
 		matchIds.push(m.id);
@@ -66,17 +66,26 @@ async function computeOpponentsAccuracyDiff(playerId) {
 		}
 		allMatchShotsAndHitsByOpponent.set(matchId, listOfShotsAndHitsByOpponent);
 	}
-	
+
 	let accuracyDifferencesSum = 0;
 	let sumOfPseudoMatches = 0;
 	for (const matchId of allMatchPlayedIds) {
 		for (const oppId of opponentIds) {
-			const consideredShots = allMatchShotsAndHitsByOpponent.get(matchId)?.get(oppId) ?? { hits: 0, total: 0 };
+			const consideredShots = allMatchShotsAndHitsByOpponent.get(matchId)?.get(oppId) ?? {
+				hits: 0,
+				total: 0
+			};
 			const opponentGlobalShots = allOpponentsAccuracy.get(oppId);
-			if (!consideredShots || !opponentGlobalShots || consideredShots.total === 0 || opponentGlobalShots.total === 0) continue;
+			if (
+				!consideredShots ||
+				!opponentGlobalShots ||
+				consideredShots.total === 0 ||
+				opponentGlobalShots.total === 0
+			)
+				continue;
 			const accuracyConsidered = consideredShots.hits / consideredShots.total;
 			const accuracyGlobal = opponentGlobalShots.hits / opponentGlobalShots.total;
-			const accuracyDifference =  accuracyConsidered - accuracyGlobal;
+			const accuracyDifference = accuracyConsidered - accuracyGlobal;
 			accuracyDifferencesSum += accuracyDifference;
 			sumOfPseudoMatches += 1;
 		}
@@ -85,32 +94,33 @@ async function computeOpponentsAccuracyDiff(playerId) {
 }
 
 async function upsertPlayerStatistics(playerId) {
-	const [totalShots, hits, bounceShots, matchesPlayed, wins, counterShots, counterHits] = await Promise.all([
-		prisma.shot.count({ where: { playerId } }),
-		prisma.shot.count({ where: { playerId, hit: true } }),
-		prisma.shot.count({ where: { playerId, bounceCup: { not: null } } }),
-		prisma.match.count({
-			where: {
-				status: 'FINISHED',
-				OR: [{ teamAmineSide: { some: { playerId } } }, { teamRobinSide: { some: { playerId } } }]
-			}
-		}),
-		prisma.match.count({
-			where: {
-				status: 'FINISHED',
-				OR: [
-					{ AND: [{ teamAmineSide: { some: { playerId } } }, { winnerA: true }] },
-					{ AND: [{ teamRobinSide: { some: { playerId } } }, { winnerB: true }] }
-				]
-			}
-		}),
+	const [totalShots, hits, bounceShots, matchesPlayed, wins, counterShots, counterHits] =
+		await Promise.all([
+			prisma.shot.count({ where: { playerId } }),
+			prisma.shot.count({ where: { playerId, hit: true } }),
+			prisma.shot.count({ where: { playerId, bounceCup: { not: null } } }),
+			prisma.match.count({
+				where: {
+					status: 'FINISHED',
+					OR: [{ teamAmineSide: { some: { playerId } } }, { teamRobinSide: { some: { playerId } } }]
+				}
+			}),
+			prisma.match.count({
+				where: {
+					status: 'FINISHED',
+					OR: [
+						{ AND: [{ teamAmineSide: { some: { playerId } } }, { winnerA: true }] },
+						{ AND: [{ teamRobinSide: { some: { playerId } } }, { winnerB: true }] }
+					]
+				}
+			}),
 			prisma.shot.count({ where: { playerId, isCounter: true } }),
-		prisma.shot.count({ where: { playerId, isCounter: true, hit: true } })
-	]);
+			prisma.shot.count({ where: { playerId, isCounter: true, hit: true } })
+		]);
 	const losses = Math.max(0, matchesPlayed - wins);
 	const accuracy = totalShots === 0 ? 0 : hits / totalShots;
 	const opponentsAccuracyDiff = await computeOpponentsAccuracyDiff(playerId);
-	const counterAccuracy = counterShots === 0 ? 0 : (counterHits / counterShots);
+	const counterAccuracy = counterShots === 0 ? 0 : counterHits / counterShots;
 
 	await prisma.$executeRaw`
 		INSERT INTO "Statistics" ("playerId","accuracy","matchesPlayed","wins","losses","bounceShots","opponentsAccuracyDiff","counterAccuracy")

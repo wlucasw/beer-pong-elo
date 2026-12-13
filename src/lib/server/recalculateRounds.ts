@@ -1,6 +1,9 @@
 import prisma from '$lib/prisma';
 
-export async function recalculateRounds(matchId: number, numberOfShotByMatch: number): Promise<number> {
+export async function recalculateRounds(
+	matchId: number,
+	numberOfShotByMatch: number
+): Promise<number> {
 	const allShots = await prisma.shot.findMany({ where: { matchId } });
 
 	if (allShots.length === 0) return 0;
@@ -10,10 +13,13 @@ export async function recalculateRounds(matchId: number, numberOfShotByMatch: nu
 
 	const firstA = shotsA[0];
 	const firstB = shotsB[0];
-	let currentTeam: 'A' | 'B' =
-		!firstA ? 'B'
-		: !firstB ? 'A'
-		: firstA.createdAt <= firstB.createdAt ? 'A' : 'B';
+	let currentTeam: 'A' | 'B' = !firstA
+		? 'B'
+		: !firstB
+			? 'A'
+			: firstA.createdAt <= firstB.createdAt
+				? 'A'
+				: 'B';
 
 	let idxA = 0;
 	let idxB = 0;
@@ -24,7 +30,6 @@ export async function recalculateRounds(matchId: number, numberOfShotByMatch: nu
 	let numberToBeCountered = 0;
 	let areAllShotsInRoundHits = true;
 	let numberOfShotsInCurrentRound = 0;
-	let hasWinner = false;
 	const teamHits: Record<'A' | 'B', number> = { A: 0, B: 0 };
 
 	const updates: ReturnType<typeof prisma.shot.update>[] = [];
@@ -39,7 +44,8 @@ export async function recalculateRounds(matchId: number, numberOfShotByMatch: nu
 		}
 
 		const shot = teamShots[idx];
-		if (currentTeam === 'A') idxA++; else idxB++;
+		if (currentTeam === 'A') idxA++;
+		else idxB++;
 
 		const shotRound = currentRound;
 		const shotIsCounter = isCounter;
@@ -66,8 +72,6 @@ export async function recalculateRounds(matchId: number, numberOfShotByMatch: nu
 			numberOfShotByMatch === 1;
 
 		if (roundAdvanced) {
-			if (numberToCounter > 0) hasWinner = true;
-
 			const nextTeam: 'A' | 'B' = currentTeam === 'A' ? 'B' : 'A';
 
 			currentRound += 1;

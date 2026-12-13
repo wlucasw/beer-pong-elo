@@ -91,8 +91,15 @@ export type ShotRecap = {
 };
 
 export type ShotPost = {
-	matchId: number; playerId: number; hit: boolean; cup: number | null; team: string; sequence: number; round: number; isCounter: boolean;
-}
+	matchId: number;
+	playerId: number;
+	hit: boolean;
+	cup: number | null;
+	team: string;
+	sequence: number;
+	round: number;
+	isCounter: boolean;
+};
 
 export type RecentMatch = {
 	id: number;

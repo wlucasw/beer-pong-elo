@@ -97,7 +97,10 @@
 		}}
 	>
 		{#snippet belowMarks()}
-			<Rule y={startingElo} class="stroke-(--chart-5)! [stroke-dasharray:4_4] [stroke-width:1.5px]!" />
+			<Rule
+				y={startingElo}
+				class="stroke-(--chart-5)! [stroke-width:1.5px]! [stroke-dasharray:4_4]"
+			/>
 		{/snippet}
 		{#snippet tooltip()}
 			<ChartDataTooltip>

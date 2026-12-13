@@ -82,7 +82,7 @@ On page load, and after « Défaire », the page rebuilds its state from the sho
 
 ## 7. Display
 
-`src/lib/components/app/RecapGrid.svelte` draws one column group per **turn** (rounds `2k` and `2k+1`), one row per player grouped by side, one cell per shot. If every shot has `round = -1`, it switches to one column per shot, with the warning « Manches non calculées : les contres ne comptent pas pour cette partie. ». Cell styles follow [STYLE_GUIDE.md §9.13](../STYLE_GUIDE.md):
+`src/lib/components/app/RecapGrid.svelte` draws one column group per **turn** (rounds `2k` and `2k+1`), one row per player grouped by side, one cell per shot. If every shot has `round = -1`, it switches to one column per shot, with the warning « Manches non calculées : les contres ne comptent pas pour cette partie. ». Cell styles follow [STYLE_GUIDE.md §9.13](STYLE_GUIDE.md):
 
 | Cell                           | Meaning                             |
 | ------------------------------ | ----------------------------------- |

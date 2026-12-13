@@ -15,10 +15,13 @@ async function backfillMatch(match) {
 	// The team whose first shot was recorded earliest goes first
 	const firstA = shotsA[0];
 	const firstB = shotsB[0];
-	let currentTeam =
-		!firstA ? 'B'
-		: !firstB ? 'A'
-		: firstA.createdAt <= firstB.createdAt ? 'A' : 'B';
+	let currentTeam = !firstA
+		? 'B'
+		: !firstB
+			? 'A'
+			: firstA.createdAt <= firstB.createdAt
+				? 'A'
+				: 'B';
 
 	let idxA = 0;
 	let idxB = 0;
@@ -47,7 +50,8 @@ async function backfillMatch(match) {
 		}
 
 		const shot = teamShots[idx];
-		if (currentTeam === 'A') idxA++; else idxB++;
+		if (currentTeam === 'A') idxA++;
+		else idxB++;
 
 		const shotRound = currentRound;
 		const shotIsCounter = isCounter;
@@ -123,16 +127,19 @@ async function main() {
 	const noWinnerIds = [];
 	const emptyTeamIds = [];
 	for (const match of matches) {
-		const maxPlayerByTeam = Math.max(await prisma.matchTeamA.count({
-			where: { matchId: match.id },
-		}), await prisma.matchTeamB.count({
-			where: { matchId: match.id },
-		}));
+		const maxPlayerByTeam = Math.max(
+			await prisma.matchTeamA.count({
+				where: { matchId: match.id }
+			}),
+			await prisma.matchTeamB.count({
+				where: { matchId: match.id }
+			})
+		);
 		await prisma.match.update({
 			where: { id: match.id },
-			data: { numberOfShotByMatch: Math.max(maxPlayerByTeam,2) }
+			data: { numberOfShotByMatch: Math.max(maxPlayerByTeam, 2) }
 		});
-		match.numberOfShotByMatch = Math.max(maxPlayerByTeam,2);
+		match.numberOfShotByMatch = Math.max(maxPlayerByTeam, 2);
 		try {
 			const count = await backfillMatch(match);
 			console.log(`Match ${match.id}: updated ${count} shots`);

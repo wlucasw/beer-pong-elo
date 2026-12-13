@@ -21,6 +21,8 @@
 
 	export let params: { id?: string } = {};
 	let isTeamAmineFirst: boolean | undefined;
+	// Untyped on purpose for now (frontend caveat 5): typing it touches every round helper
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	let match: any = null;
 	let loading = true;
 	let loadError = false;
@@ -50,8 +52,11 @@
 	let numberToBeCountered = 0;
 	let isToBeCounter = false;
 
+	// Reactive function props: rebuilt when `shots` changes, so the rack re-renders
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: isHitA = (cup: number) =>
 		shots.some((s) => (s.cup === cup || s.bounceCup === cup) && s.team === 'A' && s.hit);
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: isHitB = (cup: number) =>
 		shots.some((s) => (s.cup === cup || s.bounceCup === cup) && s.team === 'B' && s.hit);
 	$: isTeamRobinTurn =
@@ -59,6 +64,7 @@
 			? currentRound % 2 === 1
 			: currentRound % 2 === 0;
 
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	function computeCounterState(loadedShots: Shot[], matchData: any) {
 		let _isCounter = false;
 		let _numberToCounter = 0;
@@ -425,10 +431,12 @@
 	$: counterCups = isCounter ? numberToCounter : 0;
 
 	// The rack shown is the target: the cups the shooting side aims at
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: rackIsHit = (cup: number) =>
 		activeSide === 'A'
 			? isHitA(cup) && !isLastStandingCup(cup, 'A')
 			: isHitB(cup) && !isLastStandingCup(cup, 'B');
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: rackLastStanding = (cup: number) =>
 		activeSide === 'A'
 			? isHitA(cup) && !!isLastStandingCup(cup, 'A')

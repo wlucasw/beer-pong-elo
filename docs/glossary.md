@@ -72,7 +72,7 @@ Percentages are 0–100 in the UI. In the `Statistics` table, `accuracy`, `count
 | `FINISHED` | The match is ended (`POST /api/match/:id/end`). |
 | `PENDING`  | Mentioned in the schema comment, **never set**. |
 
-⚠ **Caveat:** two definitions of "finished" coexist. Statistics, Hall of Fame and the end endpoint use `status = 'FINISHED'`; the history, the player page and `GET /api/match?finished=1` use `winnerA || winnerB`. They agree for every match ended through the app.
+"Finished" always means `status = 'FINISHED'`; `winnerA` / `winnerB` only say who won.
 
 ### Shot team (`Shot.team`, plain string)
 

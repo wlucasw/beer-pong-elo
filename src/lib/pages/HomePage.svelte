@@ -30,8 +30,8 @@
 			if (whitelistRes.ok) tonightCount = ((await whitelistRes.json()) ?? []).length;
 			if (matchesRes.ok) {
 				const matches: MatchFull[] = await matchesRes.json();
-				// Most recent match without a winner (the list is newest first)
-				ongoingMatchId = matches.find((m) => !m.winnerA && !m.winnerB)?.id ?? null;
+				// Most recent ongoing match (the list is newest first)
+				ongoingMatchId = matches.find((m) => m.status === 'ONGOING')?.id ?? null;
 			}
 		} catch {
 			// The home page still works without these hints
