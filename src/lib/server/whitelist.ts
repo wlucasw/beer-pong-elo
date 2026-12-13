@@ -1,16 +1,10 @@
+import { REGULAR_PLAYERS } from '$lib/constants';
+
 export type WhitelistState = {
 	players: string[];
 };
 
-const defaultWhitelist: string[] = [
-	'Robin',
-	'Amine',
-	'Lucas',
-	'Sandro',
-	'Richard',
-	'Ken',
-	'MJ',
-];
+const defaultWhitelist: string[] = [...REGULAR_PLAYERS];
 
 let state: WhitelistState = {
 	players: [...defaultWhitelist]
@@ -23,5 +17,3 @@ export function getWhitelistedPlayers(): string[] {
 export function setWhitelistedPlayers(nextPlayers: string[]): void {
 	state = { players: [...nextPlayers] };
 }
-
-

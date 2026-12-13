@@ -1,139 +1,146 @@
 <script lang="ts">
-	import {
-		Card,
-		Button,
-		Spinner,
-		Table,
-		TableHead,
-		TableHeadCell,
-		TableBody,
-		TableBodyRow,
-		TableBodyCell,
-		Input
-	} from 'flowbite-svelte';
 	import { onMount } from 'svelte';
+	import ListChecks from '@lucide/svelte/icons/list-checks';
+	import Search from '@lucide/svelte/icons/search';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import { toast } from 'svelte-sonner';
 	import type { Player } from '$lib/types';
+	import { REGULAR_PLAYERS } from '$lib/constants';
+	import { playerTags } from '$lib/players';
+	import { formatElo, plural } from '$lib/format';
+	import * as Card from '$lib/components/ui/card';
+	import { Input } from '$lib/components/ui/input';
+	import { Switch } from '$lib/components/ui/switch';
+	import { Button } from '$lib/components/ui/button';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import LoadError from '$lib/components/app/stats/LoadError.svelte';
 
-	let loading = true;
-	let saving = false;
-	let error = '';
-	let success = '';
-	let search = '';
-	let players: Player[] = [];
-	let whitelistedNames = new Set<string>();
+	// Liste de soirée (style guide §9.18)
+	let players = $state<Player[]>([]);
+	let selected = $state<string[]>([]);
+	let search = $state('');
+	let loading = $state(true);
+	let loadError = $state(false);
+	let saving = $state(false);
 
-	onMount(async () => {
+	async function load() {
+		loading = true;
+		loadError = false;
 		try {
 			const [playersRes, whitelistRes] = await Promise.all([
 				fetch('/api/player'),
 				fetch('/api/player/whitelist')
 			]);
-			players = await playersRes.json();
-			const wl: string[] = await whitelistRes.json();
-			whitelistedNames = new Set(wl ?? []);
-		} catch (e) {
-			error = 'Impossible de charger la liste de soirée';
+			if (!playersRes.ok || !whitelistRes.ok) throw new Error();
+			players = ((await playersRes.json()) as Player[]).sort((a, b) =>
+				a.name.localeCompare(b.name, 'fr')
+			);
+			selected = (await whitelistRes.json()) ?? [];
+		} catch {
+			loadError = true;
 		} finally {
 			loading = false;
 		}
+	}
+
+	onMount(load);
+
+	const tags = $derived(playerTags(players.map((p) => p.name)));
+	const filtered = $derived.by(() => {
+		const q = search.trim().toLocaleLowerCase('fr');
+		return q ? players.filter((p) => p.name.toLocaleLowerCase('fr').includes(q)) : players;
 	});
+	/** Only names of existing players are saved */
+	const toSave = $derived(players.filter((p) => selected.includes(p.name)).map((p) => p.name));
 
-	function isWhitelisted(name: string): boolean {
-		return whitelistedNames.has(name);
+	function toggle(name: string, on: boolean) {
+		selected = on ? [...selected, name] : selected.filter((n) => n !== name);
 	}
 
-	function togglePlayer(name: string) {
-		if (whitelistedNames.has(name)) {
-			whitelistedNames.delete(name);
-		} else {
-			whitelistedNames.add(name);
-		}
-	}
-
-	async function handleSave() {
+	async function save() {
 		saving = true;
-		error = '';
-		success = '';
 		try {
-			const playersToSave = players
-				.filter((p) => whitelistedNames.has(p.name))
-				.map((p) => p.name);
 			const res = await fetch('/api/player/whitelist', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ players: playersToSave })
+				body: JSON.stringify({ players: toSave })
 			});
-			if (!res.ok) {
-				error = 'Échec de l’enregistrement';
-			} else {
-				success = 'Liste de soirée enregistrée';
-			}
-		} catch (e) {
-			error = 'Erreur réseau';
+			if (!res.ok) throw new Error();
+			toast.success('Liste de soirée enregistrée');
+		} catch {
+			toast.error("Impossible d'enregistrer la liste. Vérifie ta connexion et réessaie.");
 		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<main class="p-6">
-	<Card class="mx-auto w-full max-w-2xl space-y-4 p-6">
-		<h2 class="text-center text-xl font-bold">⚙️ Liste de soirée</h2>
+<div class="mx-auto flex w-full max-w-xl flex-col gap-4 md:gap-6">
+	<h1 class="flex items-center gap-2 font-display text-2xl font-bold">
+		<ListChecks class="size-6 text-primary" aria-hidden="true" />
+		Liste de soirée
+	</h1>
 
-		{#if loading}
-			<div class="flex justify-center py-8">
-				<Spinner size="6" color="gray" />
-			</div>
-		{:else}
-			<div class="space-y-3">
-				<label for="whitelist-search" class="block text-sm font-medium text-gray-700">Rechercher</label>
-				<Input id="whitelist-search" type="text" placeholder="Nom du joueur" bind:value={search} />
-			</div>
+	{#if loading}
+		<Skeleton class="h-11 w-full" />
+		<Card.Root>
+			<Card.Content class="flex flex-col gap-3">
+				{#each { length: 6 }, i (i)}<Skeleton class="h-10 w-full" />{/each}
+			</Card.Content>
+		</Card.Root>
+	{:else if loadError}
+		<LoadError what="la liste de soirée" onRetry={load} />
+	{:else}
+		<div class="relative">
+			<Search
+				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+				aria-hidden="true"
+			/>
+			<Input
+				type="search"
+				placeholder="Rechercher un joueur"
+				aria-label="Rechercher un joueur"
+				class="h-11 pl-9 text-base"
+				bind:value={search}
+			/>
+		</div>
 
-			<Table>
-				<TableHead>
-					<TableHeadCell>Joueur</TableHeadCell>
-					<TableHeadCell class="text-right">ELO</TableHeadCell>
-					<TableHeadCell class="w-40 text-center">Whitelist</TableHeadCell>
-				</TableHead>
-				<TableBody>
-					{#each [...players].sort((a, b) => a.name.localeCompare(b.name)).filter((p) => p.name.toLowerCase().includes(search.toLowerCase())) as p}
-						<TableBodyRow>
-							<TableBodyCell>{p.name}</TableBodyCell>
-							<TableBodyCell class="text-right">{p.elo}</TableBodyCell>
-							<TableBodyCell class="text-center">
-								<input
-									type="checkbox"
-									class="h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500"
-									checked={isWhitelisted(p.name)}
-									on:change={() => togglePlayer(p.name)}
-								/>
-							</TableBodyCell>
-						</TableBodyRow>
-					{/each}
-				</TableBody>
-			</Table>
+		<div class="flex flex-wrap gap-2">
+			<Button variant="secondary" size="sm" onclick={() => (selected = [])}>Tout décocher</Button>
+			<Button variant="secondary" size="sm" onclick={() => (selected = [...REGULAR_PLAYERS])}>
+				Habitués
+			</Button>
+		</div>
 
-			<div class="flex items-center gap-3">
-				<Button color="purple" class="px-6" disabled={saving} onclick={handleSave}>
-					{#if saving}
-						<span class="flex items-center">
-							<Spinner class="me-3" size="4" color="gray" />
-							Enregistrement...
+		<Card.Root class="py-2 md:py-2">
+			<Card.Content class="flex flex-col px-2 md:px-2">
+				{#if filtered.length === 0}
+					<p class="px-2 py-6 text-center text-muted-foreground">Aucun joueur trouvé.</p>
+				{/if}
+				{#each filtered as player (player.id)}
+					{@const checked = selected.includes(player.name)}
+					<label
+						class="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2 transition-colors duration-150 hover:bg-muted"
+					>
+						<span class="w-10 font-display font-bold tracking-wide uppercase">
+							{tags.get(player.name)}
 						</span>
-					{:else}
-						Enregistrer
-					{/if}
-				</Button>
-				{#if success}
-					<span class="text-sm text-green-600">{success}</span>
-				{/if}
-				{#if error}
-					<span class="text-sm text-red-600">{error}</span>
-				{/if}
-			</div>
-		{/if}
-	</Card>
-</main>
+						<span class="min-w-0 flex-1 truncate">{player.name}</span>
+						<span class="text-sm text-muted-foreground tabular-nums">{formatElo(player.elo)}</span>
+						<Switch {checked} onCheckedChange={(on) => toggle(player.name, on)} />
+					</label>
+				{/each}
+			</Card.Content>
+		</Card.Root>
 
-
+		<!-- Sticky save bar, above the bottom nav on phone -->
+		<div
+			class="sticky bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] z-20 -mx-4 bg-background/95 px-4 py-3 backdrop-blur md:bottom-0"
+		>
+			<Button size="lg" class="w-full" disabled={saving} onclick={save}>
+				{#if saving}<LoaderCircle class="animate-spin" />{/if}
+				Enregistrer · {plural(toSave.length, 'joueur')}
+			</Button>
+		</div>
+	{/if}
+</div>

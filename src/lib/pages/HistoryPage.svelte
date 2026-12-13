@@ -1,191 +1,228 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Card, Badge } from 'flowbite-svelte';
+	import HistoryIcon from '@lucide/svelte/icons/history';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Trophy from '@lucide/svelte/icons/trophy';
+	import Play from '@lucide/svelte/icons/play';
 	import type { MatchLite } from '$lib/types';
+	import { goTo } from '$lib/router';
+	import { cn } from '$lib/utils';
+	import { SIDE_CLASSES, type Side } from '$lib/sides';
+	import { sideNameLabel } from '$lib/players';
+	import {
+		formatElo,
+		formatEvening,
+		formatInt,
+		formatPercent,
+		formatPercentInt,
+		formatTime,
+		plural
+	} from '$lib/format';
+	import { winrateClass } from '$lib/stat-colors';
+	import * as Card from '$lib/components/ui/card';
+	import * as Collapsible from '$lib/components/ui/collapsible';
+	import * as Table from '$lib/components/ui/table';
+	import { Badge } from '$lib/components/ui/badge';
+	import { Button } from '$lib/components/ui/button';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import EmptyState from '$lib/components/app/stats/EmptyState.svelte';
+	import LoadError from '$lib/components/app/stats/LoadError.svelte';
 
+	// History (style guide §9.16): one collapsible group per evening
 	type PlayerStat = { name: string; wins: number; games: number; hits: number; shots: number };
+	type Evening = { key: string; start: Date; matches: MatchLite[]; playerStats: PlayerStat[] };
 
-	type MatchGroup = {
-		key: string;
-		label: string;
-		matches: MatchLite[];
-		playerStats: PlayerStat[];
-	};
+	let matches = $state<MatchLite[]>([]);
+	let loading = $state(true);
+	let loadError = $state(false);
+	/** Open state per evening; the most recent one starts open */
+	let openGroups = $state<Record<string, boolean>>({});
 
-	function getPlayerStats(groupMatches: MatchLite[]): PlayerStat[] {
+	async function load() {
+		loading = true;
+		loadError = false;
+		try {
+			const res = await fetch('/api/match?finished=1');
+			if (!res.ok) throw new Error();
+			matches = await res.json();
+		} catch {
+			loadError = true;
+		} finally {
+			loading = false;
+		}
+	}
+
+	onMount(load);
+
+	// An evening runs from noon to noon: shift by 12h and use the local date
+	function eveningStart(date: Date): Date {
+		const shifted = new Date(date.getTime() - 12 * 60 * 60 * 1000);
+		return new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate());
+	}
+
+	function playerStats(evening: MatchLite[]): PlayerStat[] {
 		const stats: Record<string, PlayerStat> = {};
-
-		const ensure = (name: string) => {
-			stats[name] ??= { name, wins: 0, games: 0, hits: 0, shots: 0 };
-		};
-
-		for (const match of groupMatches) {
+		const ensure = (name: string) =>
+			(stats[name] ??= { name, wins: 0, games: 0, hits: 0, shots: 0 });
+		for (const match of evening) {
 			for (const { player } of match.teamAmineSide) {
-				ensure(player.name);
-				stats[player.name].games++;
+				ensure(player.name).games++;
 				if (match.winnerA) stats[player.name].wins++;
 			}
 			for (const { player } of match.teamRobinSide) {
-				ensure(player.name);
-				stats[player.name].games++;
+				ensure(player.name).games++;
 				if (match.winnerB) stats[player.name].wins++;
 			}
 			for (const s of match.shotStats) {
-				ensure(s.playerName);
-				stats[s.playerName].hits += s.hits;
+				ensure(s.playerName).hits += s.hits;
 				stats[s.playerName].shots += s.total;
 			}
 		}
-
 		return Object.values(stats).sort((a, b) => b.wins / b.games - a.wins / a.games);
 	}
 
-	let matches: MatchLite[] = [];
-	let loading = true;
-	let collapsedGroups: Record<string, boolean> = {};
-
-	// A "day" runs from noon to noon: subtract 12h so noon becomes midnight,
-	// then use local date components to get the session date.
-	function getSessionKey(date: Date): string {
-		const adjusted = new Date(date.getTime() - 12 * 60 * 60 * 1000);
-		const y = adjusted.getFullYear();
-		const m = String(adjusted.getMonth() + 1).padStart(2, '0');
-		const d = String(adjusted.getDate()).padStart(2, '0');
-		return `${y}-${m}-${d}`;
-	}
-
-	function getSessionLabel(key: string): string {
-		const [y, m, d] = key.split('-').map(Number);
-		const start = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
-		const endDate = new Date(y, m - 1, d + 1);
-		const end = `${String(endDate.getDate()).padStart(2, '0')}/${String(endDate.getMonth() + 1).padStart(2, '0')}`;
-		return `${start}-${end} ${y}`;
-	}
-
-	$: groups = Object.entries(
-		matches.reduce((acc: Record<string, MatchGroup>, match) => {
-			const key = getSessionKey(new Date(match.createdAt));
-			if (!acc[key]) acc[key] = { key, label: getSessionLabel(key), matches: [], playerStats: [] };
-			acc[key].matches.push(match);
-			return acc;
-		}, {})
-	)
-		.sort(([a], [b]) => b.localeCompare(a))
-		.map(([, group]) => ({ ...group, playerStats: getPlayerStats(group.matches) }));
-
-	function toggleGroup(key: string): void {
-		collapsedGroups = { ...collapsedGroups, [key]: !collapsedGroups[key] };
-	}
-
-	onMount(async () => {
-		const res = await fetch('/api/match?finished=1');
-		matches = res.ok ? await res.json() : [];
-		loading = false;
+	const evenings = $derived.by<Evening[]>(() => {
+		// Local scratch map, rebuilt on each run: no reactivity needed
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const byKey = new Map<string, Evening>();
+		for (const match of matches) {
+			const start = eveningStart(new Date(match.createdAt));
+			const key = start.toISOString();
+			if (!byKey.has(key)) byKey.set(key, { key, start, matches: [], playerStats: [] });
+			byKey.get(key)!.matches.push(match);
+		}
+		return [...byKey.values()]
+			.sort((a, b) => b.start.getTime() - a.start.getTime())
+			.map((e) => ({ ...e, playerStats: playerStats(e.matches) }));
 	});
+
+	function isOpen(key: string, index: number) {
+		return openGroups[key] ?? index === 0;
+	}
+
+	function sideOf(match: MatchLite, side: Side) {
+		return side === 'A' ? match.teamAmineSide : match.teamRobinSide;
+	}
+
+	function winner(match: MatchLite): Side | null {
+		return match.winnerA ? 'A' : match.winnerB ? 'B' : null;
+	}
 </script>
 
-<main class="flex flex-col items-center space-y-6 p-6">
-	<h1 class="text-2xl font-bold">📜 Historique des parties</h1>
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-4 md:gap-6">
+	<h1 class="flex items-center gap-2 font-display text-2xl font-bold">
+		<HistoryIcon class="size-6 text-primary" aria-hidden="true" />
+		Historique
+	</h1>
 
 	{#if loading}
-		<p class="text-gray-500">Chargement...</p>
-	{:else if matches.length === 0}
-		<p class="text-gray-500">Aucune partie enregistrée.</p>
+		{#each { length: 3 }, i (i)}<Skeleton class="h-14 w-full rounded-xl" />{/each}
+	{:else if loadError}
+		<LoadError what="l'historique" onRetry={load} />
+	{:else if evenings.length === 0}
+		<Card.Root>
+			<EmptyState icon={HistoryIcon} title="Aucune partie enregistrée">
+				{#snippet action()}
+					<Button onclick={() => goTo('/match/setup')}><Play /> Nouvelle partie</Button>
+				{/snippet}
+			</EmptyState>
+		</Card.Root>
 	{:else}
-		<div class="flex w-full flex-col items-center space-y-4">
-			{#each groups as group}
-				<div class="w-full max-w-xl">
-					<button
-						class="flex w-full items-center justify-between rounded-lg bg-gray-100 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
-						onclick={() => toggleGroup(group.key)}
+		{#each evenings as evening, index (evening.key)}
+			{@const open = isOpen(evening.key, index)}
+			<Collapsible.Root
+				{open}
+				onOpenChange={(value) => (openGroups = { ...openGroups, [evening.key]: value })}
+				class="flex flex-col gap-3"
+			>
+				<Collapsible.Trigger
+					class="flex min-h-14 w-full items-center gap-3 rounded-xl bg-card px-4 text-left shadow-sm ring-1 ring-border transition-colors duration-150 hover:bg-muted dark:shadow-none"
+				>
+					<Calendar class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+					<span class="flex-1 font-display text-lg font-semibold">
+						{formatEvening(evening.start)}
+					</span>
+					<span class="text-sm text-muted-foreground"
+						>{plural(evening.matches.length, 'partie')}</span
 					>
-						<span>🗓 {group.label}</span>
-						<span class="text-sm text-gray-500 dark:text-gray-400">
-							{group.matches.length} partie{group.matches.length > 1 ? 's' : ''}
-							{collapsedGroups[group.key] ? '▼' : '▲'}
-						</span>
-					</button>
+					<ChevronDown
+						class={cn(
+							'size-5 text-muted-foreground transition-transform duration-200',
+							open && 'rotate-180'
+						)}
+						aria-hidden="true"
+					/>
+				</Collapsible.Trigger>
 
-					{#if !collapsedGroups[group.key]}
-						<div class="mt-2 grid grid-cols-4 gap-x-4 gap-y-1 px-1">
-							<span class="text-xs font-medium text-gray-400">Joueur</span>
-							<span class="text-xs font-medium text-gray-400">Nb games</span>
-							<span class="text-xs font-medium text-gray-400">Winrate</span>
-							<span class="text-xs font-medium text-gray-400">Précision</span>
-							{#each group.playerStats as stat}
-								<span class="text-sm text-gray-600 dark:text-gray-300">{stat.name}</span>
-								<span class="text-sm text-gray-600 dark:text-gray-300">{stat.games}</span>
-								<span class="flex items-center gap-1 text-sm">
-									<Badge color={stat.wins / stat.games >= 0.5 ? 'green' : 'red'}>
-										{Math.round((stat.wins / stat.games) * 100)}%
-									</Badge>
+				<Collapsible.Content class="flex flex-col gap-3">
+					<Card.Root class="py-2 md:py-2">
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head class="pl-4">Joueur</Table.Head>
+									<Table.Head class="text-right">Parties</Table.Head>
+									<Table.Head class="text-right">Winrate</Table.Head>
+									<Table.Head class="pr-4 text-right">Précision</Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each evening.playerStats as stat (stat.name)}
+									{@const winrate = (stat.wins / stat.games) * 100}
+									<Table.Row>
+										<Table.Cell class="max-w-36 truncate pl-4">{stat.name}</Table.Cell>
+										<Table.Cell class="text-right tabular-nums">{formatInt(stat.games)}</Table.Cell>
+										<Table.Cell class={cn('text-right tabular-nums', winrateClass(winrate))}>
+											{formatPercentInt(winrate)}
+										</Table.Cell>
+										<Table.Cell class="pr-4 text-right tabular-nums">
+											{stat.shots ? formatPercent((stat.hits / stat.shots) * 100) : '—'}
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
+					</Card.Root>
+
+					{#each evening.matches as match (match.id)}
+						{@const won = winner(match)}
+						<button
+							type="button"
+							onclick={() => goTo(`/match/${match.id}/recap`)}
+							class="flex flex-col gap-3 rounded-xl bg-card p-4 text-left shadow-sm ring-1 ring-border transition-colors duration-150 hover:bg-muted dark:shadow-none"
+						>
+							<span class="flex w-full items-center justify-between text-sm text-muted-foreground">
+								<span class="tabular-nums">{formatTime(match.createdAt)}</span>
+								<span>Partie #{match.id}</span>
+							</span>
+							<span class="grid w-full grid-cols-2 gap-3">
+								{#each ['A', 'B'] as const as side (side)}
+									<span
+										class={cn(
+											'flex flex-col gap-1.5 rounded-r-lg border-l-[3px] py-1 pl-3',
+											SIDE_CLASSES[side].barColor,
+											won === side && cn('ring-1', SIDE_CLASSES[side].ring)
+										)}
+									>
+										{#each sideOf(match, side) as entry (entry.player.name)}
+											<span class="flex items-center justify-between gap-2 pr-2 text-sm">
+												<span class="truncate">{entry.player.name}</span>
+												<Badge variant="neutral">{formatElo(entry.player.elo)}</Badge>
+											</span>
+										{/each}
+									</span>
+								{/each}
+							</span>
+							{#if won}
+								<span class="flex items-center gap-2 font-medium">
+									<Trophy class={cn('size-4', SIDE_CLASSES[won].text)} aria-hidden="true" />
+									Victoire de {sideNameLabel(sideOf(match, won).map((e) => e.player.name))}
 								</span>
-								<span class="flex items-center gap-1 text-sm">
-									{#if stat.shots > 0}
-										<Badge color="blue">
-											{Math.round((stat.hits / stat.shots) * 100)}%
-										</Badge>
-									{:else}
-										<span class="text-gray-400">—</span>
-									{/if}
-								</span>
-							{/each}
-						</div>
-
-						<div class="mt-3 flex flex-col items-center space-y-4">
-							{#each group.matches as match}
-								<Card
-									class="w-full cursor-pointer p-4"
-									onclick={() => {
-										window.history.pushState({}, '', `/match/${match.id}/recap`);
-										window.dispatchEvent(new PopStateEvent('popstate'));
-									}}
-								>
-									<p class="text-sm text-gray-400">
-										{new Date(match.createdAt).toLocaleString()}
-									</p>
-
-									<div class="mt-3 grid grid-cols-2 gap-6">
-										<div class="text-center">
-											<h3 class="mb-1 font-semibold text-blue-600">Team Amine</h3>
-											<ul class="space-y-1">
-												{#each match.teamAmineSide as entry}
-													<li class="text-sm">
-														{entry.player.name}
-														<Badge color="blue" class="ml-1">{entry.player.elo}</Badge>
-													</li>
-												{/each}
-											</ul>
-										</div>
-
-										<div class="text-center">
-											<h3 class="mb-1 font-semibold text-red-600">Team Robin</h3>
-											<ul class="space-y-1">
-												{#each match.teamRobinSide as entry}
-													<li class="text-sm">
-														{entry.player.name}
-														<Badge color="red" class="ml-1">{entry.player.elo}</Badge>
-													</li>
-												{/each}
-											</ul>
-										</div>
-									</div>
-
-									<div class="mt-4 text-center font-bold">
-										{#if match.winnerA}
-											<Badge color="blue" class="px-4 py-1">🏆 Team Amine won!</Badge>
-										{:else if match.winnerB}
-											<Badge color="red" class="px-4 py-1">🏆 Team Robin won!</Badge>
-										{:else}
-											<Badge color="gray" class="px-4 py-1">Résultat en attente</Badge>
-										{/if}
-									</div>
-								</Card>
-							{/each}
-						</div>
-					{/if}
-				</div>
-			{/each}
-		</div>
+							{/if}
+						</button>
+					{/each}
+				</Collapsible.Content>
+			</Collapsible.Root>
+		{/each}
 	{/if}
-</main>
+</div>
