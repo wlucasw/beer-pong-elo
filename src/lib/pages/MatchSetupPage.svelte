@@ -1,87 +1,188 @@
 <script lang="ts">
-	import { Button, Input, Card, MultiSelect, Toggle } from 'flowbite-svelte';
 	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import Play from '@lucide/svelte/icons/play';
+	import { goTo } from '$lib/router';
 	import type { Player } from '$lib/types';
-	import { navigate } from '$lib/router';
+	import { playerTags } from '$lib/players';
+	import { cn } from '$lib/utils';
+	import { SIDE_CLASSES, SIDE_NAME, type Side } from '$lib/sides';
+	import * as Card from '$lib/components/ui/card';
+	import { Button } from '$lib/components/ui/button';
+	import { Switch } from '$lib/components/ui/switch';
+	import { Label } from '$lib/components/ui/label';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import PlayerPicker from '$lib/components/app/PlayerPicker.svelte';
+	import Stepper from '$lib/components/app/Stepper.svelte';
+	import SideDot from '$lib/components/app/SideDot.svelte';
 
-	let teamAmine: string[] = [];
-	let teamRobin: string[] = [];
-	let ballNumber: number | '' = '';
-	let players: Player[] = [];
-	let playerOptions: { value: string; name: string }[] = [];
-	let showAllPlayers = false;
-	let whiteListedPlayers: string[] = [];
-	let filteredPlayerOptions: { value: string; name: string }[] = [];
+	let players = $state<Player[]>([]);
+	let whitelist = $state<string[]>([]);
+	let loading = $state(true);
+	let loadError = $state(false);
+	let showAllPlayers = $state(false);
 
-	onMount(async () => {
-		const [playersRes, whitelistRes] = await Promise.all([
-			fetch('/api/player'),
-			fetch('/api/player/whitelist')
-		]);
-		players = await playersRes.json();
-		whiteListedPlayers = (await whitelistRes.json()) ?? [];
-		playerOptions = players.map((player) => ({
-			value: player.id.toString(),
-			name: player.name
-		}));
+	let sideA = $state<number[]>([]);
+	let sideB = $state<number[]>([]);
+	let ballNumber = $state<number | null>(1);
+	/** Each player shoots at least once per turn: default and minimum = size of the biggest side */
+	const minBalls = $derived(Math.max(1, sideA.length, sideB.length));
+	let autoBalls = 1;
+	$effect(() => {
+		const min = minBalls;
+		// Follow the minimum until the user picks another number; never go below it
+		if (ballNumber === null || ballNumber === autoBalls || ballNumber < min) ballNumber = min;
+		autoBalls = min;
 	});
+	let submitted = $state(false);
+	let saving = $state(false);
 
-	$: filteredPlayerOptions = showAllPlayers
-		? playerOptions
-		: playerOptions.filter((opt) => whiteListedPlayers.includes(opt.name));
+	const visiblePlayers = $derived(
+		showAllPlayers ? players : players.filter((p) => whitelist.includes(p.name))
+	);
+	const tags = $derived(playerTags(players.map((p) => p.name)));
 
-	async function handleSubmit() {
-		const res = await fetch('/api/match', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				teamAmine,
-				teamRobin,
-				numberOfShotByMatch: ballNumber
-			})
-		});
+	const errors = $derived({
+		A: sideA.length === 0 ? `Ajoute au moins un joueur dans ${SIDE_NAME.A}.` : '',
+		B: sideB.length === 0 ? `Ajoute au moins un joueur dans ${SIDE_NAME.B}.` : '',
+		balls: !ballNumber ? 'Choisis le nombre de balles.' : ''
+	});
+	const isValid = $derived(!errors.A && !errors.B && !errors.balls);
 
-		if (res.ok) {
-			const match = await res.json();
-			navigate(`/match/${match.id}/record`);
-		} else {
-			console.error('Failed to save match ❌');
+	async function load() {
+		loading = true;
+		loadError = false;
+		try {
+			const [playersRes, whitelistRes] = await Promise.all([
+				fetch('/api/player'),
+				fetch('/api/player/whitelist')
+			]);
+			if (!playersRes.ok || !whitelistRes.ok) throw new Error();
+			players = await playersRes.json();
+			whitelist = (await whitelistRes.json()) ?? [];
+			// No evening list yet: show everybody instead of an empty picker
+			if (whitelist.length === 0) showAllPlayers = true;
+		} catch {
+			loadError = true;
+		} finally {
+			loading = false;
 		}
 	}
+
+	onMount(load);
+
+	async function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		submitted = true;
+		if (!isValid || saving) return;
+		saving = true;
+		try {
+			const res = await fetch('/api/match', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					teamAmine: sideA,
+					teamRobin: sideB,
+					numberOfShotByMatch: ballNumber
+				})
+			});
+			if (!res.ok) throw new Error();
+			const match = await res.json();
+			goTo(`/match/${match.id}/record`);
+		} catch {
+			toast.error('Impossible de créer la partie. Vérifie ta connexion et réessaie.');
+		} finally {
+			saving = false;
+		}
+	}
+
+	const sides: Side[] = ['A', 'B'];
 </script>
 
-<main class="flex justify-center p-6">
-	<Card class="w-full max-w-none space-y-4 p-6">
-		<h2 class="text-center text-xl font-bold">🎯 Configuration du match</h2>
-        <div class="space-y-3 flex row items-center">
-            <label for="show-all-players" class="m-0 text-sm font-medium text-gray-700">Afficher tous les joueurs</label>
-            <Toggle id="show-all-players" color="blue" class="ml-2 center-self" bind:checked={showAllPlayers} />
-        </div>
-		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-			<MultiSelect
-				items={filteredPlayerOptions}
-				bind:value={teamAmine}
-				size="lg"
-				placeholder="Côté Amine"
-			/>
-			<MultiSelect
-				items={filteredPlayerOptions}
-				bind:value={teamRobin}
-				size="lg"
-				placeholder="Côté Robin"
-			/>
-		</div>
-		<Input
-			type="number"
-			min="1"
-			placeholder="Nombre de balles"
-			bind:value={ballNumber}
-			class="w-full"
-		/>
-		<Button type="submit" class="w-full" onclick={handleSubmit}>Valider</Button>
-	</Card>
-</main>
+<div class="mx-auto flex w-full max-w-md flex-col gap-4">
+	<h1 class="flex items-center gap-2 font-display text-2xl font-bold">
+		<Play class="size-6 text-primary" aria-hidden="true" />
+		Nouvelle partie
+	</h1>
 
+	{#if loading}
+		<Skeleton class="h-10 w-full" />
+		<Skeleton class="h-36 w-full rounded-xl" />
+		<Skeleton class="h-36 w-full rounded-xl" />
+		<Skeleton class="h-24 w-full rounded-xl" />
+	{:else if loadError}
+		<Card.Root>
+			<Card.Content class="flex flex-col items-start gap-3">
+				<p>Impossible de charger les joueurs. Vérifie ta connexion et réessaie.</p>
+				<Button variant="secondary" onclick={load}>Réessayer</Button>
+			</Card.Content>
+		</Card.Root>
+	{:else}
+		<form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
+			<div class="flex min-h-11 items-center justify-between gap-3">
+				<Label for="show-all-players" class="text-base font-normal">Afficher tous les joueurs</Label
+				>
+				<Switch id="show-all-players" bind:checked={showAllPlayers} />
+			</div>
 
+			{#each sides as side (side)}
+				{@const selected = side === 'A' ? sideA : sideB}
+				{@const error = submitted ? errors[side] : ''}
+				<Card.Root class={cn('border-l-[3px]', SIDE_CLASSES[side].barColor)}>
+					<Card.Header>
+						<Card.Title class="flex items-center gap-2">
+							<SideDot {side} />
+							<label for={`side-${side}`}>{SIDE_NAME[side]}</label>
+						</Card.Title>
+					</Card.Header>
+					<Card.Content class="flex flex-col gap-2">
+						{#if side === 'A'}
+							<PlayerPicker
+								side="A"
+								id="side-A"
+								players={visiblePlayers}
+								{tags}
+								bind:selected={sideA}
+								takenByOther={sideB}
+								invalid={!!error}
+								describedBy={error ? 'side-A-error' : undefined}
+							/>
+						{:else}
+							<PlayerPicker
+								side="B"
+								id="side-B"
+								players={visiblePlayers}
+								{tags}
+								bind:selected={sideB}
+								takenByOther={sideA}
+								invalid={!!error}
+								describedBy={error ? 'side-B-error' : undefined}
+							/>
+						{/if}
+						{#if error && selected.length === 0}
+							<p id={`side-${side}-error`} class="text-sm text-destructive">{error}</p>
+						{/if}
+					</Card.Content>
+				</Card.Root>
+			{/each}
+
+			<Card.Root>
+				<Card.Content class="flex items-center justify-between gap-4">
+					<div>
+						<p class="text-sm text-muted-foreground" id="balls-label">Nombre de balles</p>
+						<p class="text-xs text-muted-foreground">Balles par manche et par côté</p>
+					</div>
+					<Stepper bind:value={ballNumber} min={minBalls} max={10} label="Nombre de balles" />
+				</Card.Content>
+			</Card.Root>
+			{#if submitted && errors.balls}
+				<p class="text-sm text-destructive">{errors.balls}</p>
+			{/if}
+
+			<Button type="submit" size="lg" class="w-full" disabled={saving}>
+				<Play />
+				Démarrer le match
+			</Button>
+		</form>
+	{/if}
+</div>

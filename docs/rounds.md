@@ -82,22 +82,24 @@ On page load, and after « Défaire », the page rebuilds its state from the sho
 
 ## 7. Display
 
-`GameRecap.svelte` draws one column group per **turn** (rounds `2k` and `2k+1`), one row per player, one cell per shot. If every shot has `round = -1`, `GameRecapLegacy.svelte` is used instead: one column per shot, with the warning « ⚠ Rounds couldn't be calculated, counter will not count for this game ».
+`src/lib/components/app/RecapGrid.svelte` draws one column group per **turn** (rounds `2k` and `2k+1`), one row per player grouped by side, one cell per shot. If every shot has `round = -1`, it switches to one column per shot, with the warning « Manches non calculées : les contres ne comptent pas pour cette partie. ». Cell styles follow [STYLE_GUIDE.md §9.13](../STYLE_GUIDE.md):
 
-| Cell colour      | Meaning                               |
-| ---------------- | ------------------------------------- |
-| green `#4ade80`  | hit (shows `bounceCup, cup` or `cup`) |
-| red `#f87171`    | miss (shows `X`)                      |
-| blue `#47BDFF`   | hit during a counter                  |
-| orange `#F8B271` | miss during a counter                 |
-| white `-`        | no shot                               |
+| Cell                           | Meaning                             |
+| ------------------------------ | ----------------------------------- |
+| green (`bg-hit`), cup number   | hit                                 |
+| `bg-bounce`, both cups `7·5`   | bounce                              |
+| grey (`bg-muted`), `×`         | miss                                |
+| amber outline (`--bp-counter`) | shot during a counter (hit or miss) |
+| empty, `—`                     | no shot                             |
+
+A legend sits under the grid. On the record page the current turn has an amber top border.
 
 ## 8. Known caveats
 
-| #   | Caveat                                                                                                                                                                                         | Impact                                                                                                                                                                                            |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **Bounces are saved without a round:** `POST /api/shot/bounce` ignores `round` and `isCounter` (and the page doesn't send them), so a bounce is stored with `round = -1`, `isCounter = false`. | The bounce disappears from the recap grid, doesn't count for counter accuracy, and is missed when the page rebuilds the round after a reload or undo. « Recalculer les manches » fixes the match. |
-| 2   | During a counter a bounce lowers `numberToCounter` by 1 only, though it sinks 2 cups.                                                                                                          | Possibly intended; decide before changing.                                                                                                                                                        |
-| 3   | The algorithm is copied three times (page, server helper, script).                                                                                                                             | Change all three together.                                                                                                                                                                        |
-| 4   | `backfill:rounds` overwrites the balls per round chosen at setup.                                                                                                                              | Don't run it on matches recorded after `numberOfShotByMatch` existed.                                                                                                                             |
-| 5   | Recalculating rounds doesn't refresh the `Statistics` table, so « Précision de contre » stays stale until the player's next match ends (or `npm run backfill:elo`).                            |                                                                                                                                                                                                   |
+| #   | Caveat                                                                                                                                                                                                                          | Impact                                                                                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Old bounces have no round:** until the bounce fix, `POST /api/shot/bounce` ignored `round` and `isCounter`, so bounces recorded before it are stored with `round = -1`, `isCounter = false`. New bounces are saved with both. | For old matches, the bounce is missing from the recap grid and from counter accuracy, and the round can be rebuilt wrongly after a reload or undo. « Recalculer les manches » fixes a match. |
+| 2   | During a counter a bounce lowers `numberToCounter` by 1 only, though it sinks 2 cups.                                                                                                                                           | Possibly intended; decide before changing.                                                                                                                                                   |
+| 3   | The algorithm is copied three times (page, server helper, script).                                                                                                                                                              | Change all three together.                                                                                                                                                                   |
+| 4   | `backfill:rounds` overwrites the balls per round chosen at setup.                                                                                                                                                               | Don't run it on matches recorded after `numberOfShotByMatch` existed.                                                                                                                        |
+| 5   | Recalculating rounds doesn't refresh the `Statistics` table, so « Précision de contre » stays stale until the player's next match ends (or `npm run backfill:elo`).                                                             |                                                                                                                                                                                              |

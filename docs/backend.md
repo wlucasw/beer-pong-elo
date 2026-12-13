@@ -196,10 +196,10 @@ All endpoints are under `/api`, take and return JSON, and have no authentication
 
 ### Shot
 
-| Method & path           | Body                                                                            | Response                                                                                                                                                 | Errors                             |
-| ----------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `POST /api/shot`        | `ShotPost`: `{ matchId, playerId, hit, cup, team, sequence, round, isCounter }` | created `Shot`                                                                                                                                           | none                               |
-| `POST /api/shot/bounce` | `{ matchId, playerId, cups: [first, second], team, sequence }`                  | `{ success: true }`; creates **one** shot (`hit`, `cup`, `bounceCup`). `round` / `isCounter` are not stored ([rounds.md §8](rounds.md#8-known-caveats)). | `400` unless exactly 2 cups, `500` |
+| Method & path           | Body                                                                             | Response                                                                                                                                                                                              | Errors                             |
+| ----------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `POST /api/shot`        | `ShotPost`: `{ matchId, playerId, hit, cup, team, sequence, round, isCounter }`  | created `Shot`                                                                                                                                                                                        | none                               |
+| `POST /api/shot/bounce` | `{ matchId, playerId, cups: [first, second], team, sequence, round, isCounter }` | `{ success: true }`; creates **one** shot (`hit`, `cup`, `bounceCup`, `round`, `isCounter`). `round` / `isCounter` are optional: invalid or missing values fall back to the defaults (`-1`, `false`). | `400` unless exactly 2 cups, `500` |
 
 ### Hall of Fame
 
@@ -294,12 +294,12 @@ Run with `npm run <name>` against the database in `DATABASE_URL`. They write to 
 
 The record page does all the computing ([rounds.md](rounds.md)); the API stores what it receives.
 
-| Action      | API call                   | Row written                                                |
-| ----------- | -------------------------- | ---------------------------------------------------------- |
-| « Touché »  | `POST /api/shot`           | `hit: true, cup: n`, `sequence`, `round`, `isCounter`      |
-| « Raté »    | `POST /api/shot`           | `hit: false, cup: null`, same fields                       |
-| « Rebond »  | `POST /api/shot/bounce`    | `hit: true, cup, bounceCup`, `sequence` (round stays `-1`) |
-| « Défaire » | `POST /api/match/:id/undo` | deletes the shot matching `(matchId, sequence, team)`      |
+| Action      | API call                   | Row written                                                   |
+| ----------- | -------------------------- | ------------------------------------------------------------- |
+| « Touché »  | `POST /api/shot`           | `hit: true, cup: n`, `sequence`, `round`, `isCounter`         |
+| « Raté »    | `POST /api/shot`           | `hit: false, cup: null`, same fields                          |
+| « Rebond »  | `POST /api/shot/bounce`    | `hit: true, cup, bounceCup`, `sequence`, `round`, `isCounter` |
+| « Défaire » | `POST /api/match/:id/undo` | deletes the shot matching `(matchId, sequence, team)`         |
 
 ### End of match
 
@@ -342,14 +342,14 @@ One request, several aggregate queries in parallel (Prisma `groupBy` and raw SQL
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | No authentication.                                                                                                                                                                                      | Anyone on the network can change data.                                                                                                              |
 | 2   | The whitelist is in memory: lost on restart, keyed by **name**.                                                                                                                                         | Store it in the DB (a table or a `Player.isActive` column) if it must survive deploys.                                                              |
-| 3   | Bounce shots are saved with `round = -1`, `isCounter = false`.                                                                                                                                          | See [rounds.md §8](rounds.md#8-known-caveats). Store `round` / `isCounter` in `POST /api/shot/bounce` and send them from the page.                  |
+| 3   | Bounces recorded before `POST /api/shot/bounce` stored `round` are saved with `round = -1`, `isCounter = false`.                                                                                        | « Recalculer les manches » on the recap fixes one match; see [rounds.md §8](rounds.md#8-known-caveats).                                             |
 | 4   | `opponentsAccuracyDiff` (« Score de défense ») is only computed by `backfill:elo`; the end endpoint doesn't update it.                                                                                  | The value is stale between backfills. Move `computeOpponentsAccuracyDiff` into `src/lib/server/` and call it at the end of a match.                 |
 | 5   | In `computeOpponentsAccuracyDiff`, the per-match grouping adds up **all** the opponents' shots for every match (the inner loop doesn't filter on `matchId`), and the match list has one entry per shot. | The defense score is not the documented average. Rewrite before relying on it.                                                                      |
 | 6   | Remaining cups aren't stored.                                                                                                                                                                           | `backfill:elo` can't reproduce « Fin rapide » results (see [elo.md §6](elo.md#6-full-recomputation-backfillelo)). Add columns on `Match` if needed. |
 | 7   | Elo formula and round algorithm are duplicated in `scripts/`.                                                                                                                                           | Change them together.                                                                                                                               |
 | 8   | Recalculating rounds doesn't refresh `Statistics.counterAccuracy`.                                                                                                                                      | Call the statistics upsert after a recalculation.                                                                                                   |
 | 9   | Matchups count every match, **unfinished ones included**, and an unfinished match counts as a loss.                                                                                                     | Filter on `status = 'FINISHED'` in `computeMatchupsForPlayer`.                                                                                      |
-| 10  | A player can be on both sides of a match.                                                                                                                                                               | Validate in `POST /api/match`.                                                                                                                      |
+| 10  | A player can be on both sides of a match: the setup page prevents it, the API doesn't.                                                                                                                  | Validate in `POST /api/match`.                                                                                                                      |
 | 11  | `GET /api/match/:id` returns `null` (200) for an unknown id.                                                                                                                                            | Return `404`.                                                                                                                                       |
 | 12  | Undo deletes by `(matchId, sequence, team)`; `sequence` isn't unique in the DB.                                                                                                                         | Delete by shot `id` instead.                                                                                                                        |
 | 13  | Two meanings of "finished" (`status` vs `winnerA \|\| winnerB`).                                                                                                                                        | Pick `status = 'FINISHED'` in new code.                                                                                                             |
