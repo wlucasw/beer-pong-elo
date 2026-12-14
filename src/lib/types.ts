@@ -45,6 +45,8 @@ export type MatchLite = {
 	teamRobinSide: TeamEntry[];
 	winnerA: boolean;
 	winnerB: boolean;
+	/** Set for a game of a series; null for a single match. */
+	seriesId: number | null;
 	shotStats: ShotStat[];
 };
 

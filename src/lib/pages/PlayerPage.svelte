@@ -6,7 +6,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { CupAccuracyPoint, PlayerDetail, PlayerStats } from '$lib/types';
 	import { goTo } from '$lib/router';
-	import { entryDate, entryHref } from '$lib/recent';
+	import { entryDate, entryHref, entryResultLabel } from '$lib/recent';
 	import { cn } from '$lib/utils';
 	import {
 		formatDate,
@@ -214,7 +214,7 @@
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
-							<!-- Series rows get their own look in series phase 4 -->
+							<!-- A series is one row: BO badge, games score, its single Elo change (spec §8.9) -->
 							{#each recentMatches as match (`${match.kind}-${match.id}`)}
 								<Table.Row class="cursor-pointer" onclick={() => goTo(entryHref(match))}>
 									<Table.Cell class="tabular-nums">
@@ -227,8 +227,8 @@
 										{match.opponents.map((o) => o.name).join(' & ')}
 									</Table.Cell>
 									<Table.Cell>
-										<Badge variant={match.won ? 'victory' : 'defeat'}>
-											{match.won ? 'Victoire' : 'Défaite'}
+										<Badge variant={match.won ? 'victory' : 'defeat'} class="tabular-nums">
+											{entryResultLabel(match)}
 										</Badge>
 									</Table.Cell>
 									<Table.Cell

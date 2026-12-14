@@ -5,7 +5,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Trophy from '@lucide/svelte/icons/trophy';
 	import Play from '@lucide/svelte/icons/play';
-	import type { MatchLite } from '$lib/types';
+	import type { MatchLite, SeriesFull } from '$lib/types';
 	import { goTo } from '$lib/router';
 	import { cn } from '$lib/utils';
 	import { SIDE_CLASSES, type Side } from '$lib/sides';
@@ -28,12 +28,29 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import EmptyState from '$lib/components/app/stats/EmptyState.svelte';
 	import LoadError from '$lib/components/app/stats/LoadError.svelte';
+	import HistorySeriesCard from '$lib/components/app/series/HistorySeriesCard.svelte';
 
 	// History (style guide §9.16): one collapsible group per evening
 	type PlayerStat = { name: string; wins: number; games: number; hits: number; shots: number };
-	type Evening = { key: string; start: Date; matches: MatchLite[]; playerStats: PlayerStat[] };
+	/** One card of an evening: a single match, or a whole series (spec §8.8) */
+	type HistoryCard =
+		| { kind: 'match'; id: number; at: number; match: MatchLite }
+		| { kind: 'series'; id: number; at: number; series: SeriesFull };
+	type Evening = {
+		key: string;
+		start: Date;
+		/** Every finished game of the evening, series games included: the stats table counts games */
+		games: MatchLite[];
+		cards: HistoryCard[];
+		playerStats: PlayerStat[];
+	};
 
+	/** Every finished game, by its own date (stats table) */
+	let games = $state<MatchLite[]>([]);
+	/** Finished single matches (cards) */
 	let matches = $state<MatchLite[]>([]);
+	/** Finished series (one card each, in the evening of their first game) */
+	let seriesList = $state<SeriesFull[]>([]);
 	let loading = $state(true);
 	let loadError = $state(false);
 	/** Open state per evening; the most recent one starts open */
@@ -43,9 +60,15 @@
 		loading = true;
 		loadError = false;
 		try {
-			const res = await fetch('/api/match?finished=1');
-			if (!res.ok) throw new Error();
-			matches = await res.json();
+			const [gamesRes, matchesRes, seriesRes] = await Promise.all([
+				fetch('/api/match?finished=1'),
+				fetch('/api/match?finished=1&standalone=1'),
+				fetch('/api/series?status=FINISHED')
+			]);
+			if (!gamesRes.ok || !matchesRes.ok || !seriesRes.ok) throw new Error();
+			games = await gamesRes.json();
+			matches = await matchesRes.json();
+			seriesList = await seriesRes.json();
 		} catch {
 			loadError = true;
 		} finally {
@@ -86,15 +109,28 @@
 		// Local scratch map, rebuilt on each run: no reactivity needed
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const byKey = new Map<string, Evening>();
-		for (const match of matches) {
-			const start = eveningStart(new Date(match.createdAt));
+		const eveningOf = (date: string) => {
+			const start = eveningStart(new Date(date));
 			const key = start.toISOString();
-			if (!byKey.has(key)) byKey.set(key, { key, start, matches: [], playerStats: [] });
-			byKey.get(key)!.matches.push(match);
+			if (!byKey.has(key)) byKey.set(key, { key, start, games: [], cards: [], playerStats: [] });
+			return byKey.get(key)!;
+		};
+		for (const game of games) eveningOf(game.createdAt).games.push(game);
+		for (const match of matches) {
+			const at = new Date(match.createdAt).getTime();
+			eveningOf(match.createdAt).cards.push({ kind: 'match', id: match.id, at, match });
+		}
+		for (const series of seriesList) {
+			const at = new Date(series.createdAt).getTime();
+			eveningOf(series.createdAt).cards.push({ kind: 'series', id: series.id, at, series });
 		}
 		return [...byKey.values()]
 			.sort((a, b) => b.start.getTime() - a.start.getTime())
-			.map((e) => ({ ...e, playerStats: playerStats(e.matches) }));
+			.map((e) => ({
+				...e,
+				cards: e.cards.sort((a, b) => b.at - a.at),
+				playerStats: playerStats(e.games)
+			}));
 	});
 
 	function isOpen(key: string, index: number) {
@@ -143,8 +179,7 @@
 					<span class="flex-1 font-display text-lg font-semibold">
 						{formatEvening(evening.start)}
 					</span>
-					<span class="text-sm text-muted-foreground"
-						>{plural(evening.matches.length, 'partie')}</span
+					<span class="text-sm text-muted-foreground">{plural(evening.games.length, 'partie')}</span
 					>
 					<ChevronDown
 						class={cn(
@@ -156,70 +191,81 @@
 				</Collapsible.Trigger>
 
 				<Collapsible.Content class="flex flex-col gap-3">
-					<Card.Root class="py-2 md:py-2">
-						<Table.Root>
-							<Table.Header>
-								<Table.Row>
-									<Table.Head class="pl-4">Joueur</Table.Head>
-									<Table.Head class="text-right">Parties</Table.Head>
-									<Table.Head class="text-right">Winrate</Table.Head>
-									<Table.Head class="pr-4 text-right">Précision</Table.Head>
-								</Table.Row>
-							</Table.Header>
-							<Table.Body>
-								{#each evening.playerStats as stat (stat.name)}
-									{@const winrate = (stat.wins / stat.games) * 100}
+					{#if evening.playerStats.length > 0}
+						<Card.Root class="py-2 md:py-2">
+							<Table.Root>
+								<Table.Header>
 									<Table.Row>
-										<Table.Cell class="max-w-36 truncate pl-4">{stat.name}</Table.Cell>
-										<Table.Cell class="text-right tabular-nums">{formatInt(stat.games)}</Table.Cell>
-										<Table.Cell class={cn('text-right tabular-nums', winrateClass(winrate))}>
-											{formatPercentInt(winrate)}
-										</Table.Cell>
-										<Table.Cell class="pr-4 text-right tabular-nums">
-											{stat.shots ? formatPercent((stat.hits / stat.shots) * 100) : '—'}
-										</Table.Cell>
+										<Table.Head class="pl-4">Joueur</Table.Head>
+										<Table.Head class="text-right">Parties</Table.Head>
+										<Table.Head class="text-right">Winrate</Table.Head>
+										<Table.Head class="pr-4 text-right">Précision</Table.Head>
 									</Table.Row>
-								{/each}
-							</Table.Body>
-						</Table.Root>
-					</Card.Root>
+								</Table.Header>
+								<Table.Body>
+									{#each evening.playerStats as stat (stat.name)}
+										{@const winrate = (stat.wins / stat.games) * 100}
+										<Table.Row>
+											<Table.Cell class="max-w-36 truncate pl-4">{stat.name}</Table.Cell>
+											<Table.Cell class="text-right tabular-nums"
+												>{formatInt(stat.games)}</Table.Cell
+											>
+											<Table.Cell class={cn('text-right tabular-nums', winrateClass(winrate))}>
+												{formatPercentInt(winrate)}
+											</Table.Cell>
+											<Table.Cell class="pr-4 text-right tabular-nums">
+												{stat.shots ? formatPercent((stat.hits / stat.shots) * 100) : '—'}
+											</Table.Cell>
+										</Table.Row>
+									{/each}
+								</Table.Body>
+							</Table.Root>
+						</Card.Root>
+					{/if}
 
-					{#each evening.matches as match (match.id)}
-						{@const won = winner(match)}
-						<button
-							type="button"
-							onclick={() => goTo(`/match/${match.id}/recap`)}
-							class="flex flex-col gap-3 rounded-xl bg-card p-4 text-left shadow-sm ring-1 ring-border transition-colors duration-150 hover:bg-muted dark:shadow-none"
-						>
-							<span class="flex w-full items-center justify-between text-sm text-muted-foreground">
-								<span class="tabular-nums">{formatTime(match.createdAt)}</span>
-								<span>Partie #{match.id}</span>
-							</span>
-							<span class="grid w-full grid-cols-2 gap-3">
-								{#each ['A', 'B'] as const as side (side)}
-									<span
-										class={cn(
-											'flex flex-col gap-1.5 rounded-r-lg border-l-[3px] py-1 pl-3',
-											SIDE_CLASSES[side].barColor,
-											won === side && cn('ring-1', SIDE_CLASSES[side].ring)
-										)}
-									>
-										{#each sideOf(match, side) as entry (entry.player.name)}
-											<span class="flex items-center justify-between gap-2 pr-2 text-sm">
-												<span class="truncate">{entry.player.name}</span>
-												<Badge variant="neutral">{formatElo(entry.player.elo)}</Badge>
-											</span>
-										{/each}
-									</span>
-								{/each}
-							</span>
-							{#if won}
-								<span class="flex items-center gap-2 font-medium">
-									<Trophy class={cn('size-4', SIDE_CLASSES[won].text)} aria-hidden="true" />
-									Victoire de {sideNameLabel(sideOf(match, won).map((e) => e.player.name))}
+					{#each evening.cards as card (`${card.kind}-${card.id}`)}
+						{#if card.kind === 'series'}
+							<HistorySeriesCard series={card.series} />
+						{:else}
+							{@const match = card.match}
+							{@const won = winner(match)}
+							<button
+								type="button"
+								onclick={() => goTo(`/match/${match.id}/recap`)}
+								class="flex flex-col gap-3 rounded-xl bg-card p-4 text-left shadow-sm ring-1 ring-border transition-colors duration-150 hover:bg-muted dark:shadow-none"
+							>
+								<span
+									class="flex w-full items-center justify-between text-sm text-muted-foreground"
+								>
+									<span class="tabular-nums">{formatTime(match.createdAt)}</span>
+									<span>Partie #{match.id}</span>
 								</span>
-							{/if}
-						</button>
+								<span class="grid w-full grid-cols-2 gap-3">
+									{#each ['A', 'B'] as const as side (side)}
+										<span
+											class={cn(
+												'flex flex-col gap-1.5 rounded-r-lg border-l-[3px] py-1 pl-3',
+												SIDE_CLASSES[side].barColor,
+												won === side && cn('ring-1', SIDE_CLASSES[side].ring)
+											)}
+										>
+											{#each sideOf(match, side) as entry (entry.player.name)}
+												<span class="flex items-center justify-between gap-2 pr-2 text-sm">
+													<span class="truncate">{entry.player.name}</span>
+													<Badge variant="neutral">{formatElo(entry.player.elo)}</Badge>
+												</span>
+											{/each}
+										</span>
+									{/each}
+								</span>
+								{#if won}
+									<span class="flex items-center gap-2 font-medium">
+										<Trophy class={cn('size-4', SIDE_CLASSES[won].text)} aria-hidden="true" />
+										Victoire de {sideNameLabel(sideOf(match, won).map((e) => e.player.name))}
+									</span>
+								{/if}
+							</button>
+						{/if}
 					{/each}
 				</Collapsible.Content>
 			</Collapsible.Root>
