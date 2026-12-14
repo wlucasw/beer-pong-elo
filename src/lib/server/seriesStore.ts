@@ -20,7 +20,7 @@ import {
 	seriesWinner,
 	teamOnSide,
 	type SeriesGameResult
-} from './series';
+} from '$lib/series';
 
 export type Db = PrismaClient | Prisma.TransactionClient;
 

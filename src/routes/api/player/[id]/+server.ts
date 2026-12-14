@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from '@sveltejs/kit';
 import prisma from '$lib/prisma';
 import type { PlayerDetail, RecentEntry, SeriesTeam } from '$lib/types';
-import { otherTeam } from '$lib/server/series';
+import { otherTeam } from '$lib/series';
 import { seriesInclude, toSeriesSummary } from '$lib/server/seriesStore';
 
 // GET /api/player/:id → PlayerDetail

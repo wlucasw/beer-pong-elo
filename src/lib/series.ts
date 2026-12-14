@@ -1,5 +1,5 @@
 // Best-of series rules (docs/features/best-of-series.md §3 and §5).
-// Pure functions only: no database access, so they can be unit-tested.
+// Pure functions only, shared by the server and the pages: no database access.
 import type { Side } from '$lib/sides';
 
 /** Formats a series can have. A single match (« BO1 ») is not a series. */

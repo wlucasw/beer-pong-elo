@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calculateMatchElo, calculateSeriesElo, expectedScore, teamRating } from './elo';
-import { seriesMargin, seriesScore, seriesWinner, type SeriesGameResult } from './series';
-import { finishedGame } from './test-helpers';
+import { seriesMargin, seriesScore, seriesWinner, type SeriesGameResult } from '$lib/series';
+import { finishedGame } from '$lib/test-helpers';
 
 /** Winner's and loser's change for a single match, as the end endpoint computes them. */
 function matchResult(winnerElo: number, loserElo: number, winnerLeft: number, loserLeft: number) {

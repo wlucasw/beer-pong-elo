@@ -4,7 +4,7 @@ import prisma from '$lib/prisma';
 import type { SeriesStatus } from '$lib/types';
 import { calculateMatchElo, teamRating } from '$lib/server/elo';
 import { ApiError, errorResponse } from '$lib/server/http';
-import { isDecided, seriesScore, type SeriesScore } from '$lib/server/series';
+import { isDecided, seriesScore, type SeriesScore } from '$lib/series';
 import { finishSeries, gameResults, loadSeries, lockSeries } from '$lib/server/seriesStore';
 import { refreshStatistics } from '$lib/server/statistics';
 

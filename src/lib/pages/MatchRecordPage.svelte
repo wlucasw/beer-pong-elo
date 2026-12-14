@@ -18,6 +18,9 @@
 	import RecapGrid from '$lib/components/app/RecapGrid.svelte';
 	import PlayerAccuracyList from '$lib/components/app/PlayerAccuracyList.svelte';
 	import SideDot from '$lib/components/app/SideDot.svelte';
+	import ForfeitSeriesDialog from '$lib/components/app/series/ForfeitSeriesDialog.svelte';
+	import { teamOnSide } from '$lib/series';
+	import { gameLabel } from '$lib/seriesView';
 
 	export let params: { id?: string } = {};
 	let isTeamAmineFirst: boolean | undefined;
@@ -47,6 +50,8 @@
 	let numberOfShotsInCurrentRound = 0;
 	let isFirstShot = true;
 	let showWinnerModal = false;
+	/** « Abandonner la série ? » (game of a series only) */
+	let forfeitOpen = false;
 	let isCounter = false;
 	let numberToCounter = 0;
 	let numberToBeCountered = 0;
@@ -408,6 +413,20 @@
 		: { A: [], B: [] };
 	$: tags = playerTags([...namesBySide.A, ...namesBySide.B]);
 	$: sideNames = { A: sideNameLabel(namesBySide.A), B: sideNameLabel(namesBySide.B) };
+	// Game of a series: compact series line on the scoreboard, and the forfeit dialog's teams
+	$: seriesLine = match?.series
+		? {
+				label: gameLabel(match.series.bestOf, match.series.gameNumber),
+				wins: { A: match.series.score.sideA, B: match.series.score.sideB }
+			}
+		: null;
+	$: forfeitTeams = match?.series
+		? (['A', 'B'] as const).map((side) => ({
+				team: teamOnSide(match.series.gameNumber, side),
+				label: sideNames[side],
+				color: side
+			}))
+		: [];
 	$: scoreboardSides = {
 		A: { tagLabel: sideTagLabel(namesBySide.A, tags), names: namesBySide.A },
 		B: { tagLabel: sideTagLabel(namesBySide.B, tags), names: namesBySide.B }
@@ -511,6 +530,7 @@
 			canUndo={shots.length > 0 && !saving}
 			onBack={() => goTo('/')}
 			onUndo={undoLastShot}
+			series={seriesLine}
 			onEnd={() => (showWinnerModal = true)}
 		/>
 
@@ -585,6 +605,19 @@
 			</Card.Root>
 		{/if}
 
-		<EndMatchSheet bind:open={showWinnerModal} {sideNames} busy={ending} onConfirm={endGame} />
+		<EndMatchSheet
+			bind:open={showWinnerModal}
+			{sideNames}
+			busy={ending}
+			onConfirm={endGame}
+			onForfeit={match.series ? () => (forfeitOpen = true) : undefined}
+		/>
+		{#if match.series}
+			<ForfeitSeriesDialog
+				bind:open={forfeitOpen}
+				seriesId={match.series.id}
+				teams={forfeitTeams}
+			/>
+		{/if}
 	{/if}
 </div>

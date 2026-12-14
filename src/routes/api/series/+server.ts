@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import prisma from '$lib/prisma';
 import { ApiError, errorResponse } from '$lib/server/http';
-import { isBestOf } from '$lib/server/series';
+import { isBestOf } from '$lib/series';
 import {
 	createGame,
 	loadSeries,
