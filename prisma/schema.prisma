@@ -19,6 +19,8 @@ model Player {
   Shot Shot[]
 
   Statistics Statistics?
+
+  seriesPlayers SeriesPlayer[]
 }
 
 model Match {
@@ -28,11 +30,43 @@ model Match {
   teamRobinSide       MatchTeamB[]
   winnerA             Boolean
   winnerB             Boolean
-  status              String       @default("ONGOING") // PENDING | ONGOING | FINISHED
-  eloVariationTeamA   Int?
+  status              String       @default("ONGOING") // PENDING | ONGOING | FINISHED | ABANDONED
+  eloVariationTeamA   Int? // null for series games: Elo moves once per series
   eloVariationTeamB   Int?
   numberOfShotByMatch Int          @default(2)
   Shot                Shot[]
+  // Series (docs/features/best-of-series.md); null for a single match
+  series              Series?      @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  seriesId            Int?
+  gameNumber          Int? // 1-based, set when seriesId is set
+  // Stored for every match ended from add_series on; null before
+  teamARemainingCups  Int?
+  teamBRemainingCups  Int?
+}
+
+model Series {
+  id                Int            @id @default(autoincrement())
+  createdAt         DateTime       @default(now())
+  endedAt           DateTime? // set when status becomes FINISHED
+  bestOf            Int // 3, 5, 7, 9 or 11
+  status            String         @default("ONGOING") // ONGOING | FINISHED
+  winnerTeam        Int? // 1 | 2, null while ONGOING
+  forfeit           Boolean        @default(false)
+  forfeitedBy       Int? // 1 | 2 when forfeit
+  eloVariationTeam1 Int? // set when the series ends
+  eloVariationTeam2 Int?
+  players           SeriesPlayer[]
+  games             Match[]
+}
+
+model SeriesPlayer {
+  series   Series @relation(fields: [seriesId], references: [id])
+  seriesId Int
+  player   Player @relation(fields: [playerId], references: [id])
+  playerId Int
+  team     Int // 1 | 2; team 1 starts on side A (« Amine side »)
+
+  @@id([seriesId, playerId]) // a player can't be in both teams
 }
 
 model MatchTeamA {
@@ -78,5 +112,5 @@ model Statistics {
   losses                Int    @default(0)
   bounceShots           Int    @default(0)
   opponentsAccuracyDiff Float  @default(0)
-  counterAccuracy    Float  @default(0)
+  counterAccuracy       Float  @default(0)
 }

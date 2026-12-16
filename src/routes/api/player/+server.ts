@@ -25,6 +25,13 @@ export const GET: RequestHandler = async () => {
 export const POST: RequestHandler = async ({ request }) => {
 	const { name } = await request.json();
 	const p = await prisma.player.create({ data: { name } });
-	const player: PlayerLeaderboard = { id: p.id, name: p.name, elo: p.elo, matchesPlayed: 0, winPercent: 0, accuracy: 0 };
+	const player: PlayerLeaderboard = {
+		id: p.id,
+		name: p.name,
+		elo: p.elo,
+		matchesPlayed: 0,
+		winPercent: 0,
+		accuracy: 0
+	};
 	return json(player);
 };

@@ -51,7 +51,8 @@ export const GET: RequestHandler = async ({ params }) => {
 	for (let i = 1; i <= 10; i++) buckets[i] = { hits: 0, total: 0 };
 
 	for (const shot of playerShots) {
-		const cupsRemaining = cupsRemainingMap.get(`${shot.matchId}:${shot.team}:${shot.sequence}`) ?? 10;
+		const cupsRemaining =
+			cupsRemainingMap.get(`${shot.matchId}:${shot.team}:${shot.sequence}`) ?? 10;
 		if (cupsRemaining < 1) continue;
 		buckets[cupsRemaining].total++;
 		if (shot.hit) buckets[cupsRemaining].hits++;

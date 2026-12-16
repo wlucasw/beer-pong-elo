@@ -3,7 +3,7 @@
 	import Trophy from '@lucide/svelte/icons/trophy';
 	import Play from '@lucide/svelte/icons/play';
 	import Zap from '@lucide/svelte/icons/zap';
-	import type { Shot, MatchFull } from '$lib/types';
+	import type { Shot, MatchFull, SeriesFull } from '$lib/types';
 	import { goTo } from '$lib/router';
 	import { cn } from '$lib/utils';
 	import { SIDE_CLASSES, type Side } from '$lib/sides';
@@ -16,11 +16,14 @@
 	import SideRecapCard from '$lib/components/app/SideRecapCard.svelte';
 	import RecapGrid from '$lib/components/app/RecapGrid.svelte';
 	import RecalculateRounds from '$lib/components/app/RecalculateRounds.svelte';
+	import SeriesBanner from '$lib/components/app/series/SeriesBanner.svelte';
 
 	let { params = {} }: { params?: { id?: string } } = $props();
 
 	let match = $state<MatchFull | null>(null);
 	let shots = $state<Shot[]>([]);
+	/** The series this game belongs to, if any. */
+	let series = $state<SeriesFull | null>(null);
 	let loading = $state(true);
 	let loadError = $state(false);
 
@@ -40,6 +43,12 @@
 			if (!matchRes.ok || !shotsRes.ok) throw new Error();
 			match = await matchRes.json();
 			shots = (await shotsRes.json()) ?? [];
+			series = null;
+			if (match?.series) {
+				const seriesRes = await fetch(`/api/series/${match.series.id}`);
+				if (!seriesRes.ok) throw new Error();
+				series = await seriesRes.json();
+			}
 		} catch {
 			loadError = true;
 		} finally {
@@ -92,6 +101,10 @@
 				{formatLongDate(match.createdAt)} · {formatTime(match.createdAt)}
 			</p>
 		</header>
+
+		{#if series}
+			<SeriesBanner {series} gameId={match.id} onChanged={load} />
+		{/if}
 
 		{#if winner}
 			<p class="flex items-center gap-2 text-lg font-semibold">

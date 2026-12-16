@@ -9,7 +9,8 @@
 			// Dark by default (style guide §2). The app is client-rendered, so mode-watcher's own
 			// head script never runs: store the default before it reads it.
 			try {
-				if (!localStorage.getItem('mode-watcher-mode')) localStorage.setItem('mode-watcher-mode', 'dark');
+				if (!localStorage.getItem('mode-watcher-mode'))
+					localStorage.setItem('mode-watcher-mode', 'dark');
 			} catch (e) {}
 		</script>
 		%sveltekit.head%

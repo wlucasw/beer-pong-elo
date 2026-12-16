@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { AreaChart, Rule } from 'layerchart';
+	import { AreaChart, Points, Rule } from 'layerchart';
 	import { scaleLinear, scaleTime } from 'd3-scale';
 	import * as Chart from '$lib/components/ui/chart';
 	import ChartDataTooltip from './ChartDataTooltip.svelte';
-	import type { RecentMatch } from '$lib/types';
+	import type { RecentEntry } from '$lib/types';
+	import { entryDate, entryResultLabel } from '$lib/recent';
 	import { cn } from '$lib/utils';
 	import { formatDate, formatElo, formatSigned, formatTime } from '$lib/format';
 
@@ -13,7 +14,8 @@
 		xMode = 'index',
 		startingElo = 1000
 	}: {
-		matches: RecentMatch[];
+		/** Single matches and whole series: a series is one point (its Elo moves once). */
+		matches: RecentEntry[];
 		xMode?: 'index' | 'date';
 		startingElo?: number;
 	} = $props();
@@ -24,35 +26,42 @@
 		elo: number;
 		variation: number | null;
 		opponents: string;
+		/** Set for a whole series: « BO3 · Victoire 2–1 » (spec §8.9) */
+		seriesLabel: string | null;
 	};
 
 	const series = $derived.by<Point[]>(() => {
 		const sorted = [...matches].sort(
-			(a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+			(a, b) => new Date(entryDate(a)).getTime() - new Date(entryDate(b)).getTime()
 		);
 		if (!sorted.length) return [];
 		let elo = startingElo;
 		const points: Point[] = [
 			{
 				index: 0,
-				date: new Date(new Date(sorted[0].createdAt).getTime() - 1000),
+				date: new Date(new Date(entryDate(sorted[0])).getTime() - 1000),
 				elo,
 				variation: null,
-				opponents: ''
+				opponents: '',
+				seriesLabel: null
 			}
 		];
 		sorted.forEach((m, i) => {
 			elo += m.eloVariation ?? 0;
 			points.push({
 				index: i + 1,
-				date: new Date(m.createdAt),
+				date: new Date(entryDate(m)),
 				elo,
 				variation: m.eloVariation,
-				opponents: m.opponents.map((o) => o.name).join(', ')
+				opponents: m.opponents.map((o) => o.name).join(', '),
+				seriesLabel: m.kind === 'series' ? `BO${m.bestOf} · ${entryResultLabel(m)}` : null
 			});
 		});
 		return points;
 	});
+
+	/** Series points are always drawn, in a neutral colour with no meaning attached */
+	const seriesPoints = $derived(series.filter((p) => p.seriesLabel !== null));
 
 	const yDomain = $derived.by<[number, number]>(() => {
 		// Rounded to 50 with some headroom, always including the 1 000 reference
@@ -97,14 +106,32 @@
 		}}
 	>
 		{#snippet belowMarks()}
-			<Rule y={startingElo} class="stroke-(--chart-5)! [stroke-dasharray:4_4] [stroke-width:1.5px]!" />
+			<Rule
+				y={startingElo}
+				class="stroke-(--chart-5)! [stroke-width:1.5px]! [stroke-dasharray:4_4]"
+			/>
+		{/snippet}
+		{#snippet aboveMarks()}
+			{#if seriesPoints.length}
+				<Points
+					data={seriesPoints}
+					r={4.5}
+					class="fill-foreground stroke-background [stroke-width:2px]"
+				/>
+			{/if}
 		{/snippet}
 		{#snippet tooltip()}
 			<ChartDataTooltip>
 				{#snippet point(p: Point)}
 					<div class="flex w-full flex-col gap-0.5">
 						<span class="font-medium text-foreground">
-							{p.index === 0 ? 'Départ' : `Partie ${p.index} · ${formatDate(p.date)}`}
+							{#if p.index === 0}
+								Départ
+							{:else if p.seriesLabel}
+								{p.seriesLabel} · {formatDate(p.date)}
+							{:else}
+								Partie {p.index} · {formatDate(p.date)}
+							{/if}
 						</span>
 						{#if p.opponents}
 							<span class="text-muted-foreground">Contre {p.opponents}</span>

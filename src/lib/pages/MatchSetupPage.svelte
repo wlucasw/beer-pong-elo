@@ -12,6 +12,7 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import { Label } from '$lib/components/ui/label';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import PlayerPicker from '$lib/components/app/PlayerPicker.svelte';
 	import Stepper from '$lib/components/app/Stepper.svelte';
 	import SideDot from '$lib/components/app/SideDot.svelte';
@@ -24,6 +25,9 @@
 
 	let sideA = $state<number[]>([]);
 	let sideB = $state<number[]>([]);
+	/** 1 = a single match; 3 to 11 = a best-of series (spec §3.1) */
+	let bestOf = $state('1');
+	const FORMATS = ['1', '3', '5', '7', '9', '11'];
 	let ballNumber = $state<number | null>(1);
 	/** Each player shoots at least once per turn: default and minimum = size of the biggest side */
 	const minBalls = $derived(Math.max(1, sideA.length, sideB.length));
@@ -77,18 +81,17 @@
 		if (!isValid || saving) return;
 		saving = true;
 		try {
-			const res = await fetch('/api/match', {
+			const teams = { teamAmine: sideA, teamRobin: sideB, numberOfShotByMatch: ballNumber };
+			const isSeries = bestOf !== '1';
+			// A series is created with its game 1 (team 1 = Amine side) in one request
+			const res = await fetch(isSeries ? '/api/series' : '/api/match', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					teamAmine: sideA,
-					teamRobin: sideB,
-					numberOfShotByMatch: ballNumber
-				})
+				body: JSON.stringify(isSeries ? { ...teams, bestOf: Number(bestOf) } : teams)
 			});
 			if (!res.ok) throw new Error();
-			const match = await res.json();
-			goTo(`/match/${match.id}/record`);
+			const created = await res.json();
+			goTo(`/match/${isSeries ? created.matchId : created.id}/record`);
 		} catch {
 			toast.error('Impossible de créer la partie. Vérifie ta connexion et réessaie.');
 		} finally {
@@ -165,6 +168,36 @@
 					</Card.Content>
 				</Card.Root>
 			{/each}
+
+			<Card.Root>
+				<Card.Content class="flex flex-col gap-3">
+					<div>
+						<p class="text-sm text-muted-foreground" id="format-label">Format</p>
+						<p class="text-xs text-muted-foreground">
+							{bestOf === '1'
+								? 'Une seule partie'
+								: `Le premier à ${(Number(bestOf) + 1) / 2} victoires gagne la série`}
+						</p>
+					</div>
+					<ToggleGroup.Root
+						type="single"
+						variant="outline"
+						value={bestOf}
+						onValueChange={(v) => v && (bestOf = v)}
+						aria-labelledby="format-label"
+						class="grid w-full grid-cols-6"
+					>
+						{#each FORMATS as format (format)}
+							<ToggleGroup.Item
+								value={format}
+								class="h-11 px-0 font-display text-base font-semibold text-muted-foreground data-[state=on]:bg-primary/15 data-[state=on]:text-primary"
+							>
+								BO{format}
+							</ToggleGroup.Item>
+						{/each}
+					</ToggleGroup.Root>
+				</Card.Content>
+			</Card.Root>
 
 			<Card.Root>
 				<Card.Content class="flex items-center justify-between gap-4">

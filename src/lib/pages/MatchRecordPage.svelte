@@ -18,9 +18,14 @@
 	import RecapGrid from '$lib/components/app/RecapGrid.svelte';
 	import PlayerAccuracyList from '$lib/components/app/PlayerAccuracyList.svelte';
 	import SideDot from '$lib/components/app/SideDot.svelte';
+	import ForfeitSeriesDialog from '$lib/components/app/series/ForfeitSeriesDialog.svelte';
+	import { teamOnSide } from '$lib/series';
+	import { gameLabel } from '$lib/seriesView';
 
 	export let params: { id?: string } = {};
 	let isTeamAmineFirst: boolean | undefined;
+	// Untyped on purpose for now (frontend caveat 5): typing it touches every round helper
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	let match: any = null;
 	let loading = true;
 	let loadError = false;
@@ -45,13 +50,18 @@
 	let numberOfShotsInCurrentRound = 0;
 	let isFirstShot = true;
 	let showWinnerModal = false;
+	/** « Abandonner la série ? » (game of a series only) */
+	let forfeitOpen = false;
 	let isCounter = false;
 	let numberToCounter = 0;
 	let numberToBeCountered = 0;
 	let isToBeCounter = false;
 
+	// Reactive function props: rebuilt when `shots` changes, so the rack re-renders
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: isHitA = (cup: number) =>
 		shots.some((s) => (s.cup === cup || s.bounceCup === cup) && s.team === 'A' && s.hit);
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: isHitB = (cup: number) =>
 		shots.some((s) => (s.cup === cup || s.bounceCup === cup) && s.team === 'B' && s.hit);
 	$: isTeamRobinTurn =
@@ -59,6 +69,7 @@
 			? currentRound % 2 === 1
 			: currentRound % 2 === 0;
 
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	function computeCounterState(loadedShots: Shot[], matchData: any) {
 		let _isCounter = false;
 		let _numberToCounter = 0;
@@ -402,6 +413,20 @@
 		: { A: [], B: [] };
 	$: tags = playerTags([...namesBySide.A, ...namesBySide.B]);
 	$: sideNames = { A: sideNameLabel(namesBySide.A), B: sideNameLabel(namesBySide.B) };
+	// Game of a series: compact series line on the scoreboard, and the forfeit dialog's teams
+	$: seriesLine = match?.series
+		? {
+				label: gameLabel(match.series.bestOf, match.series.gameNumber),
+				wins: { A: match.series.score.sideA, B: match.series.score.sideB }
+			}
+		: null;
+	$: forfeitTeams = match?.series
+		? (['A', 'B'] as const).map((side) => ({
+				team: teamOnSide(match.series.gameNumber, side),
+				label: sideNames[side],
+				color: side
+			}))
+		: [];
 	$: scoreboardSides = {
 		A: { tagLabel: sideTagLabel(namesBySide.A, tags), names: namesBySide.A },
 		B: { tagLabel: sideTagLabel(namesBySide.B, tags), names: namesBySide.B }
@@ -425,10 +450,12 @@
 	$: counterCups = isCounter ? numberToCounter : 0;
 
 	// The rack shown is the target: the cups the shooting side aims at
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: rackIsHit = (cup: number) =>
 		activeSide === 'A'
 			? isHitA(cup) && !isLastStandingCup(cup, 'A')
 			: isHitB(cup) && !isLastStandingCup(cup, 'B');
+	// eslint-disable-next-line svelte/no-reactive-functions
 	$: rackLastStanding = (cup: number) =>
 		activeSide === 'A'
 			? isHitA(cup) && !!isLastStandingCup(cup, 'A')
@@ -503,6 +530,7 @@
 			canUndo={shots.length > 0 && !saving}
 			onBack={() => goTo('/')}
 			onUndo={undoLastShot}
+			series={seriesLine}
 			onEnd={() => (showWinnerModal = true)}
 		/>
 
@@ -577,6 +605,19 @@
 			</Card.Root>
 		{/if}
 
-		<EndMatchSheet bind:open={showWinnerModal} {sideNames} busy={ending} onConfirm={endGame} />
+		<EndMatchSheet
+			bind:open={showWinnerModal}
+			{sideNames}
+			busy={ending}
+			onConfirm={endGame}
+			onForfeit={match.series ? () => (forfeitOpen = true) : undefined}
+		/>
+		{#if match.series}
+			<ForfeitSeriesDialog
+				bind:open={forfeitOpen}
+				seriesId={match.series.id}
+				teams={forfeitTeams}
+			/>
+		{/if}
 	{/if}
 </div>

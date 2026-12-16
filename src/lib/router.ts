@@ -4,8 +4,9 @@ import HomePage from './pages/HomePage.svelte';
 import MatchSetupPage from './pages/MatchSetupPage.svelte';
 import MatchRecordPage from './pages/MatchRecordPage.svelte';
 import MatchRecapPage from './pages/MatchRecapPage.svelte';
+import SeriesPage from './pages/SeriesPage.svelte';
 
-// Match screens load eagerly (used mid-game); stats pages, with the chart library, load on demand
+// Match and series screens load eagerly (used mid-game); stats pages, with the chart library, load on demand
 export const routes = {
 	'/': HomePage,
 	'/players': () => import('./pages/PlayersPage.svelte'),
@@ -15,7 +16,8 @@ export const routes = {
 	'/whitelist': () => import('./pages/WhitelistPage.svelte'),
 	'/match/setup': MatchSetupPage,
 	'/match/:id/record': MatchRecordPage,
-	'/match/:id/recap': MatchRecapPage
+	'/match/:id/recap': MatchRecapPage,
+	'/series/:id': SeriesPage
 };
 
 export const { p, navigate, isActive, preload, route } = createRouter(routes);

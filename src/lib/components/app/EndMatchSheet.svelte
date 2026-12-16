@@ -15,13 +15,16 @@
 		open = $bindable(false),
 		sideNames,
 		busy = false,
-		onConfirm
+		onConfirm,
+		onForfeit
 	}: {
 		open?: boolean;
 		/** « Ken & Noé » per side */
 		sideNames: Record<Side, string>;
 		busy?: boolean;
 		onConfirm: (winner: Side, remainingA?: number, remainingB?: number) => void;
+		/** Game of a series only: « Abandonner la série » opens the forfeit dialog (spec §8.3). */
+		onForfeit?: () => void;
 	} = $props();
 
 	let mode = $state<'normal' | 'quick'>('normal');
@@ -107,5 +110,18 @@
 
 	{#snippet footer()}
 		<Button variant="ghost" class="w-full" onclick={() => (open = false)}>Annuler</Button>
+		{#if onForfeit}
+			<Button
+				variant="ghost"
+				class="w-full text-destructive"
+				disabled={busy}
+				onclick={() => {
+					open = false;
+					onForfeit();
+				}}
+			>
+				<Flag /> Abandonner la série
+			</Button>
+		{/if}
 	{/snippet}
 </ResponsiveSheet>

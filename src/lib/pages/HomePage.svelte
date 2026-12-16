@@ -7,32 +7,37 @@
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import { goTo } from '$lib/router';
 	import { plural } from '$lib/format';
-	import type { MatchFull } from '$lib/types';
+	import type { MatchFull, SeriesSummary } from '$lib/types';
 	import * as Card from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Badge } from '$lib/components/ui/badge';
+	import OngoingSheet from '$lib/components/app/series/OngoingSheet.svelte';
 
 	// Home (style guide §9.9): one hero action, neutral cards for the rest
 	let tonightCount = $state<number | null>(null);
-	let ongoingMatchId = $state<number | null>(null);
+	/** Single matches and series in progress (« Reprendre ») */
+	let ongoing = $state<{ matches: MatchFull[]; series: SeriesSummary[] }>({
+		matches: [],
+		series: []
+	});
+	const ongoingCount = $derived(ongoing.matches.length + ongoing.series.length);
+	let ongoingOpen = $state(false);
 	let loaded = $state(false);
 	/** Card being opened: only that one shows a spinner */
 	let pending = $state<string | null>(null);
 
 	onMount(async () => {
 		try {
-			const [whitelistRes, matchesRes] = await Promise.all([
+			const [whitelistRes, ongoingRes] = await Promise.all([
 				fetch('/api/player/whitelist'),
-				fetch('/api/match')
+				fetch('/api/ongoing')
 			]);
 			if (whitelistRes.ok) tonightCount = ((await whitelistRes.json()) ?? []).length;
-			if (matchesRes.ok) {
-				const matches: MatchFull[] = await matchesRes.json();
-				// Most recent match without a winner (the list is newest first)
-				ongoingMatchId = matches.find((m) => !m.winnerA && !m.winnerB)?.id ?? null;
-			}
+			if (ongoingRes.ok) ongoing = await ongoingRes.json();
 		} catch {
 			// The home page still works without these hints
 		} finally {
@@ -73,20 +78,26 @@
 					{plural(tonightCount, 'joueur')} ce soir
 				</p>
 			{/if}
-			{#if ongoingMatchId !== null}
-				<Button
-					variant="secondary"
-					class="w-full"
-					onclick={() => open(`/match/${ongoingMatchId}/record`)}
-				>
-					{#if pending === `/match/${ongoingMatchId}/record`}
+			{#if ongoingCount > 0}
+				<Button variant="secondary" class="w-full" onclick={() => (ongoingOpen = true)}>
+					{#if pending && pending !== '/match/setup' && !entries.some((e) => e.href === pending)}
 						<LoaderCircle class="animate-spin" />
+					{:else}
+						<RotateCcw />
 					{/if}
-					Reprendre la partie #{ongoingMatchId}
+					Reprendre
+					<Badge variant="neutral" aria-label={`${ongoingCount} en cours`}>{ongoingCount}</Badge>
 				</Button>
 			{/if}
 		</Card.Content>
 	</Card.Root>
+
+	<OngoingSheet
+		bind:open={ongoingOpen}
+		matches={ongoing.matches}
+		series={ongoing.series}
+		onOpen={open}
+	/>
 
 	<nav aria-label="Autres pages" class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
 		{#each entries as entry (entry.href)}

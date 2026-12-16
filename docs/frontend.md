@@ -1,6 +1,6 @@
 # Frontend documentation
 
-A client-side single-page app: Svelte 5 pages in `src/lib/pages/`, routed in the browser by `sv-router`, built with shadcn-svelte and Tailwind CSS 4 following [STYLE_GUIDE.md](../STYLE_GUIDE.md), charts drawn with LayerChart. Domain vocabulary is defined in [glossary.md](glossary.md). The API the pages call is described in [backend.md](backend.md#3-endpoints).
+A client-side single-page app: Svelte 5 pages in `src/lib/pages/`, routed in the browser by `sv-router`, built with shadcn-svelte and Tailwind CSS 4 following [STYLE_GUIDE.md](STYLE_GUIDE.md), charts drawn with LayerChart. Domain vocabulary is defined in [glossary.md](glossary.md). The API the pages call is described in [backend.md](backend.md#3-endpoints).
 
 - [1. Front architecture](#1-front-architecture)
 - [2. Routing table](#2-routing-table)
@@ -37,7 +37,7 @@ A client-side single-page app: Svelte 5 pages in `src/lib/pages/`, routed in the
 | Icons             | `@lucide/svelte`, imported one by one (`@lucide/svelte/icons/trophy`)                                                                  |
 | Fonts             | Inter and Barlow Condensed (`@fontsource`), DSEG7 Classic for LED digits (`static/fonts/`)                                             |
 
-The visual rules (colours, type, spacing, components, copy) live in [STYLE_GUIDE.md](../STYLE_GUIDE.md) at the repo root. This page says where they are implemented.
+The visual rules (colours, type, spacing, components, copy) live in [STYLE_GUIDE.md](STYLE_GUIDE.md), next to this page. This page says where they are implemented.
 
 ### How a page is served
 
@@ -126,7 +126,7 @@ There is no 404 route and no guard. The stats pages (`/players`, `/player/:id`, 
 
 ## 3. UI kit / design system
 
-The design system is [STYLE_GUIDE.md](../STYLE_GUIDE.md). It is implemented in three layers: tokens in `src/app.css`, shadcn-svelte primitives in `src/lib/components/ui/`, and project components in `src/lib/components/app/`. Don't use raw Tailwind colours (`blue-600`, `gray-200`…) in pages: use the tokens below.
+The design system is [STYLE_GUIDE.md](STYLE_GUIDE.md). It is implemented in three layers: tokens in `src/app.css`, shadcn-svelte primitives in `src/lib/components/ui/`, and project components in `src/lib/components/app/`. Don't use raw Tailwind colours (`blue-600`, `gray-200`…) in pages: use the tokens below.
 
 ### Tokens (`src/app.css`)
 
@@ -183,7 +183,7 @@ In use: alert-dialog, badge, button, card, chart, collapsible, command, dialog, 
 
 ### Colours for stats
 
-The rules are in [STYLE_GUIDE.md §10](../STYLE_GUIDE.md) and coded in `src/lib/stat-colors.ts`: values are neutral by default; win rates are green / rose outside 50 % ± `WINRATE_NEUTRAL_BAND`; deltas are coloured beyond ± `DELTA_NEUTRAL_BAND` points, from the player's point of view (`higherIsBetter = false` when lower is good, e.g. opponents' accuracy); Elo changes are green with « + », rose with « − ». There is no red → green gradient any more.
+The rules are in [STYLE_GUIDE.md §10](STYLE_GUIDE.md) and coded in `src/lib/stat-colors.ts`: values are neutral by default; win rates are green / rose outside 50 % ± `WINRATE_NEUTRAL_BAND`; deltas are coloured beyond ± `DELTA_NEUTRAL_BAND` points, from the player's point of view (`higherIsBetter = false` when lower is good, e.g. opponents' accuracy); Elo changes are green with « + », rose with « − ». There is no red → green gradient any more.
 
 ### UI conventions
 
@@ -344,7 +344,7 @@ All sections except the Elo chart start closed.
 2. **Page.** Create `src/lib/pages/XxxPage.svelte` and add it to `routes` in `src/lib/router.ts` (lazy, `() => import(...)`, unless it is used mid-game). Use `:param` segments for ids and read them with the `params` prop.
 3. **Load data** in `onMount` with `loading` / `loadError` flags; show `Skeleton`s while loading and `LoadError` on failure. Use `Promise.all` for several endpoints.
 4. **Never import `$lib/server/*` or `$lib/prisma` in a page or component**: they are server-only.
-5. **UI.** Read [STYLE_GUIDE.md](../STYLE_GUIDE.md) first. Use the primitives in `components/ui/` and the project components of [§3](#3-ui-kit--design-system); tokens instead of raw colours; `SIDE_NAME` / `SIDE_CLASSES` for sides; `$lib/format` for numbers; `stat-colors.ts` for coloured stats. Reusable pieces go in `src/lib/components/app/`.
+5. **UI.** Read [STYLE_GUIDE.md](STYLE_GUIDE.md) first. Use the primitives in `components/ui/` and the project components of [§3](#3-ui-kit--design-system); tokens instead of raw colours; `SIDE_NAME` / `SIDE_CLASSES` for sides; `$lib/format` for numbers; `stat-colors.ts` for coloured stats. Reusable pieces go in `src/lib/components/app/`.
 6. **Feedback.** Check `res.ok`; failed writes show `toast.error(...)`, successful ones a short `toast.success(...)` when the result isn't visible otherwise.
 7. **Navigation.** `navigate()` / `goTo()` from `$lib/router`. Add an entry to `MAIN_NAV` or `MORE_NAV` in `components/app/nav.ts` if it's a main destination.
 8. **Syntax.** Runes in new files.

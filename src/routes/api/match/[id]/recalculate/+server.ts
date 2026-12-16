@@ -7,7 +7,10 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const matchId = Number(params.id);
 	const { numberOfShotByMatch } = await request.json();
 
-	if (!Number.isInteger(numberOfShotByMatch) || (numberOfShotByMatch < 1 && numberOfShotByMatch !== -1)) {
+	if (
+		!Number.isInteger(numberOfShotByMatch) ||
+		(numberOfShotByMatch < 1 && numberOfShotByMatch !== -1)
+	) {
 		throw error(400, 'numberOfShotByMatch must be a positive integer or -1');
 	}
 

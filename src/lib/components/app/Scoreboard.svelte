@@ -18,6 +18,7 @@
 		scores,
 		activeSide,
 		canUndo,
+		series = null,
 		onBack,
 		onUndo,
 		onEnd
@@ -29,6 +30,8 @@
 		scores: Record<Side, number>;
 		activeSide: Side | null;
 		canUndo: boolean;
+		/** Game of a series: « BO3 · Partie 2/3 » and the series score by side (spec §8.2). */
+		series?: { label: string; wins: Record<Side, number> } | null;
 		onBack: () => void;
 		onUndo: () => void;
 		onEnd: () => void;
@@ -51,7 +54,7 @@
 			<SideDot {side} />
 			<span class="truncate">{sides[side].tagLabel}</span>
 		</Popover.Trigger>
-		<Popover.Content class="w-auto dark text-base">
+		<Popover.Content class="dark w-auto text-base">
 			{sides[side].names.join(', ')}
 		</Popover.Content>
 	</Popover.Root>
@@ -71,7 +74,7 @@
 {/snippet}
 
 <section
-	class="sticky top-0 z-30 -mx-4 border-b dark border-board-border bg-board px-2 pb-2 text-foreground md:mx-0 md:rounded-b-xl md:border-x"
+	class="dark sticky top-0 z-30 -mx-4 border-b border-board-border bg-board px-2 pb-2 text-foreground md:mx-0 md:rounded-b-xl md:border-x"
 	aria-label="Tableau des scores"
 >
 	<div class="flex items-center gap-1">
@@ -84,6 +87,30 @@
 		{@render iconButton('Défaire le dernier tir', Undo2, onUndo, !canUndo)}
 		{@render iconButton('Terminer la partie', Flag, onEnd)}
 	</div>
+
+	{#if series}
+		<div
+			class="-mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2"
+			aria-label={`${series.label}, série ${series.wins.A} à ${series.wins.B}`}
+		>
+			<LedNumber
+				value={series.wins.A}
+				digits={1}
+				class="-mt-2 -mb-0.5 justify-self-start text-[20px]"
+			/>
+			<p
+				class="font-display text-sm font-semibold tracking-wide text-muted-foreground uppercase"
+				aria-hidden="true"
+			>
+				{series.label}
+			</p>
+			<LedNumber
+				value={series.wins.B}
+				digits={1}
+				class="-mt-2 -mb-0.5 justify-self-end text-[20px]"
+			/>
+		</div>
+	{/if}
 
 	<div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-1">
 		<div class="flex min-w-0 justify-start">{@render sideLabel('A')}</div>

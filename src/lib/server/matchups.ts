@@ -4,6 +4,8 @@ import type { MatchupApiRow, MatchupResponse } from '$lib/types';
 export async function computeMatchupsForPlayer(playerId: number): Promise<MatchupResponse> {
 	const matches = await prisma.match.findMany({
 		where: {
+			// Unfinished matches would otherwise count as losses
+			status: 'FINISHED',
 			OR: [{ teamAmineSide: { some: { playerId } } }, { teamRobinSide: { some: { playerId } } }]
 		},
 		orderBy: { createdAt: 'desc' },
@@ -94,10 +96,7 @@ export async function computeMatchupsForPlayer(playerId: number): Promise<Matchu
 	}
 
 	// Fetch global statistics for all other players
-	const allOtherIds = [
-		...Array.from(byOpponentsMap.keys()),
-		...Array.from(byPartnersMap.keys())
-	];
+	const allOtherIds = [...Array.from(byOpponentsMap.keys()), ...Array.from(byPartnersMap.keys())];
 	const globalStats = await prisma.statistics.findMany({
 		where: { playerId: { in: [...new Set(allOtherIds)] } },
 		select: { playerId: true, accuracy: true, wins: true, matchesPlayed: true }
@@ -107,8 +106,7 @@ export async function computeMatchupsForPlayer(playerId: number): Promise<Matchu
 	for (const [oppId, row] of byOpponentsMap) {
 		const gs = globalStatsMap.get(oppId);
 		row.theirGlobalAccuracyPct = gs ? gs.accuracy * 100 : 0;
-		row.theirGlobalWinPercent =
-			gs && gs.matchesPlayed > 0 ? (gs.wins / gs.matchesPlayed) * 100 : 0;
+		row.theirGlobalWinPercent = gs && gs.matchesPlayed > 0 ? (gs.wins / gs.matchesPlayed) * 100 : 0;
 		// opponent's win rate against you = your losses / games
 		row.theirWinPercentVsUs = row.games > 0 ? (row.losses / row.games) * 100 : 0;
 	}
@@ -116,8 +114,7 @@ export async function computeMatchupsForPlayer(playerId: number): Promise<Matchu
 	for (const [partId, row] of byPartnersMap) {
 		const gs = globalStatsMap.get(partId);
 		row.theirGlobalAccuracyPct = gs ? gs.accuracy * 100 : 0;
-		row.theirGlobalWinPercent =
-			gs && gs.matchesPlayed > 0 ? (gs.wins / gs.matchesPlayed) * 100 : 0;
+		row.theirGlobalWinPercent = gs && gs.matchesPlayed > 0 ? (gs.wins / gs.matchesPlayed) * 100 : 0;
 		// partner's win rate with you = same as your win rate with them
 		row.theirWinPercentVsUs = row.games > 0 ? (row.wins / row.games) * 100 : 0;
 	}

@@ -2,7 +2,10 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-// Elo calculation with cups remaining (same as API)
+// ⚠ Copies of src/lib/server/elo.ts and src/lib/server/series.ts (this script can't
+// import $lib): change both sides together.
+
+// Elo change of one team after a single match (src/lib/server/elo.ts › calculateMatchElo)
 function calculateElo(
 	playerElo,
 	opponentElo,
@@ -10,8 +13,52 @@ function calculateElo(
 ) {
 	const expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
 	const outcome = didWin ? 1 : 0;
-	const margin = Math.abs(playerCupsRemaining - opponentCupsRemaining) / 10;
+	const margin = Math.min(Math.abs(playerCupsRemaining - opponentCupsRemaining), 10) / 10;
 	return Math.round(k * (outcome - expected) * (0.6 + 0.4 * margin));
+}
+
+// Elo change of one team when a series ends (src/lib/server/elo.ts › calculateSeriesElo)
+function calculateSeriesElo(teamElo, opponentElo, { didWin, margin, k = 120 }) {
+	const expected = 1 / (1 + Math.pow(10, (opponentElo - teamElo) / 400));
+	const outcome = didWin ? 1 : 0;
+	const clamped = Math.min(Math.max(margin, 0), 1);
+	return Math.round(k * (outcome - expected) * (0.6 + 0.4 * clamped));
+}
+
+// Series rules (src/lib/server/series.ts): sides swap every game, team 1 on A in odd games
+const teamOnSide = (gameNumber, side) => ((gameNumber % 2 === 1) === (side === 'A') ? 1 : 2);
+const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
+
+function gameWinner(game) {
+	if (game.status !== 'FINISHED') return null;
+	if (game.winnerA) return teamOnSide(game.gameNumber, 'A');
+	if (game.winnerB) return teamOnSide(game.gameNumber, 'B');
+	return null;
+}
+
+function cupsLeft(game, team) {
+	return teamOnSide(game.gameNumber, 'A') === team
+		? game.teamARemainingCups
+		: game.teamBRemainingCups;
+}
+
+// seriesMargin: half games score, half cups left (signed for the winner, clamped at 0);
+// 1 for a forfeit
+function seriesMargin(series, winnerTeam) {
+	if (series.forfeit) return 1;
+	const loserTeam = winnerTeam === 1 ? 2 : 1;
+	const finished = series.games.filter((g) => g.status === 'FINISHED');
+	const winnerWins = finished.filter((g) => gameWinner(g) === winnerTeam).length;
+	const loserWins = finished.filter((g) => gameWinner(g) === loserTeam).length;
+	const gamesMargin = clamp01((winnerWins - loserWins) / ((series.bestOf + 1) / 2));
+	let cupsDiff = 0;
+	for (const game of finished) {
+		const own = cupsLeft(game, winnerTeam);
+		const their = cupsLeft(game, loserTeam);
+		if (own !== null && their !== null) cupsDiff += own - their;
+	}
+	const cupsMargin = finished.length ? clamp01(cupsDiff / (10 * finished.length)) : 0;
+	return 0.5 * gamesMargin + 0.5 * cupsMargin;
 }
 
 async function computeOpponentsAccuracyDiff(playerId) {
@@ -26,7 +73,7 @@ async function computeOpponentsAccuracyDiff(playerId) {
 		}
 	});
 	if (matches.length === 0) return 0;
-	const matchIds= [];
+	const matchIds = [];
 	const opponentIdsSet = new Set();
 	for (const m of matches) {
 		matchIds.push(m.id);
@@ -66,17 +113,26 @@ async function computeOpponentsAccuracyDiff(playerId) {
 		}
 		allMatchShotsAndHitsByOpponent.set(matchId, listOfShotsAndHitsByOpponent);
 	}
-	
+
 	let accuracyDifferencesSum = 0;
 	let sumOfPseudoMatches = 0;
 	for (const matchId of allMatchPlayedIds) {
 		for (const oppId of opponentIds) {
-			const consideredShots = allMatchShotsAndHitsByOpponent.get(matchId)?.get(oppId) ?? { hits: 0, total: 0 };
+			const consideredShots = allMatchShotsAndHitsByOpponent.get(matchId)?.get(oppId) ?? {
+				hits: 0,
+				total: 0
+			};
 			const opponentGlobalShots = allOpponentsAccuracy.get(oppId);
-			if (!consideredShots || !opponentGlobalShots || consideredShots.total === 0 || opponentGlobalShots.total === 0) continue;
+			if (
+				!consideredShots ||
+				!opponentGlobalShots ||
+				consideredShots.total === 0 ||
+				opponentGlobalShots.total === 0
+			)
+				continue;
 			const accuracyConsidered = consideredShots.hits / consideredShots.total;
 			const accuracyGlobal = opponentGlobalShots.hits / opponentGlobalShots.total;
-			const accuracyDifference =  accuracyConsidered - accuracyGlobal;
+			const accuracyDifference = accuracyConsidered - accuracyGlobal;
 			accuracyDifferencesSum += accuracyDifference;
 			sumOfPseudoMatches += 1;
 		}
@@ -85,32 +141,33 @@ async function computeOpponentsAccuracyDiff(playerId) {
 }
 
 async function upsertPlayerStatistics(playerId) {
-	const [totalShots, hits, bounceShots, matchesPlayed, wins, counterShots, counterHits] = await Promise.all([
-		prisma.shot.count({ where: { playerId } }),
-		prisma.shot.count({ where: { playerId, hit: true } }),
-		prisma.shot.count({ where: { playerId, bounceCup: { not: null } } }),
-		prisma.match.count({
-			where: {
-				status: 'FINISHED',
-				OR: [{ teamAmineSide: { some: { playerId } } }, { teamRobinSide: { some: { playerId } } }]
-			}
-		}),
-		prisma.match.count({
-			where: {
-				status: 'FINISHED',
-				OR: [
-					{ AND: [{ teamAmineSide: { some: { playerId } } }, { winnerA: true }] },
-					{ AND: [{ teamRobinSide: { some: { playerId } } }, { winnerB: true }] }
-				]
-			}
-		}),
+	const [totalShots, hits, bounceShots, matchesPlayed, wins, counterShots, counterHits] =
+		await Promise.all([
+			prisma.shot.count({ where: { playerId } }),
+			prisma.shot.count({ where: { playerId, hit: true } }),
+			prisma.shot.count({ where: { playerId, bounceCup: { not: null } } }),
+			prisma.match.count({
+				where: {
+					status: 'FINISHED',
+					OR: [{ teamAmineSide: { some: { playerId } } }, { teamRobinSide: { some: { playerId } } }]
+				}
+			}),
+			prisma.match.count({
+				where: {
+					status: 'FINISHED',
+					OR: [
+						{ AND: [{ teamAmineSide: { some: { playerId } } }, { winnerA: true }] },
+						{ AND: [{ teamRobinSide: { some: { playerId } } }, { winnerB: true }] }
+					]
+				}
+			}),
 			prisma.shot.count({ where: { playerId, isCounter: true } }),
-		prisma.shot.count({ where: { playerId, isCounter: true, hit: true } })
-	]);
+			prisma.shot.count({ where: { playerId, isCounter: true, hit: true } })
+		]);
 	const losses = Math.max(0, matchesPlayed - wins);
 	const accuracy = totalShots === 0 ? 0 : hits / totalShots;
 	const opponentsAccuracyDiff = await computeOpponentsAccuracyDiff(playerId);
-	const counterAccuracy = counterShots === 0 ? 0 : (counterHits / counterShots);
+	const counterAccuracy = counterShots === 0 ? 0 : counterHits / counterShots;
 
 	await prisma.$executeRaw`
 		INSERT INTO "Statistics" ("playerId","accuracy","matchesPlayed","wins","losses","bounceShots","opponentsAccuracyDiff","counterAccuracy")
@@ -133,72 +190,113 @@ async function main() {
 	const players = await prisma.player.findMany({ select: { id: true } });
 	const playerIdToElo = new Map(players.map((p) => [p.id, 1000]));
 
-	// Process only finished matches, in chronological order
-	const matches = await prisma.match.findMany({
-		where: { status: 'FINISHED' },
-		orderBy: { createdAt: 'asc' },
-		include: {
-			teamAmineSide: true,
-			teamRobinSide: true
-		}
-	});
+	const eloOf = (id) => playerIdToElo.get(id) ?? 1000;
+	const average = (ids) => ids.reduce((sum, id) => sum + eloOf(id), 0) / ids.length;
+	const addTo = (ids, variation) => {
+		for (const id of ids) playerIdToElo.set(id, eloOf(id) + variation);
+	};
 
-	for (const match of matches) {
+	// One chronological list of events: finished single matches at their start,
+	// finished series at their end. Games of a series are not replayed on their own.
+	const [matches, allSeries] = await Promise.all([
+		prisma.match.findMany({
+			where: { status: 'FINISHED', seriesId: null },
+			include: { teamAmineSide: true, teamRobinSide: true }
+		}),
+		prisma.series.findMany({
+			where: { status: 'FINISHED' },
+			include: { players: true, games: { orderBy: { gameNumber: 'asc' } } }
+		})
+	]);
+	const events = [
+		...matches.map((match) => ({ kind: 'match', at: match.createdAt, match })),
+		...allSeries.map((series) => ({
+			kind: 'series',
+			at: series.endedAt ?? series.createdAt,
+			series
+		}))
+	].sort((a, b) => a.at.getTime() - b.at.getTime());
+
+	for (const event of events) {
+		if (event.kind === 'series') {
+			const { series } = event;
+			const team1 = series.players.filter((p) => p.team === 1).map((p) => p.playerId);
+			const team2 = series.players.filter((p) => p.team === 2).map((p) => p.playerId);
+			if (team1.length === 0 || team2.length === 0 || !series.winnerTeam) {
+				console.warn(`Skipping series ${series.id}: empty team or no winner.`);
+				continue;
+			}
+			const margin = seriesMargin(series, series.winnerTeam);
+			const rating1 = average(team1);
+			const rating2 = average(team2);
+			const eloVariationTeam1 = calculateSeriesElo(rating1, rating2, {
+				didWin: series.winnerTeam === 1,
+				margin
+			});
+			const eloVariationTeam2 = calculateSeriesElo(rating2, rating1, {
+				didWin: series.winnerTeam === 2,
+				margin
+			});
+			await prisma.series.update({
+				where: { id: series.id },
+				data: { eloVariationTeam1, eloVariationTeam2 }
+			});
+			addTo(team1, eloVariationTeam1);
+			addTo(team2, eloVariationTeam2);
+			continue;
+		}
+
+		const { match } = event;
 		const teamAIds = match.teamAmineSide.map((t) => t.playerId);
 		const teamBIds = match.teamRobinSide.map((t) => t.playerId);
-
 		if (teamAIds.length === 0 || teamBIds.length === 0) {
 			console.warn(`Skipping match ${match.id} due to empty team.`);
 			continue;
 		}
 
-		const teamAElo =
-			teamAIds.reduce((sum, id) => sum + (playerIdToElo.get(id) ?? 1000), 0) / teamAIds.length;
-		const teamBElo =
-			teamBIds.reduce((sum, id) => sum + (playerIdToElo.get(id) ?? 1000), 0) / teamBIds.length;
+		// Remaining cups: stored since the series feature (exact for « Fin rapide »);
+		// older matches fall back to the shots
+		let teamARemainingCups = match.teamARemainingCups;
+		let teamBRemainingCups = match.teamBRemainingCups;
+		if (teamARemainingCups === null || teamBRemainingCups === null) {
+			const shots = await prisma.shot.findMany({
+				where: { matchId: match.id },
+				select: { hit: true, bounceCup: true, team: true }
+			});
+			const sunkBy = (team) =>
+				shots.filter((s) => s.hit && s.team === team).length +
+				shots.filter((s) => s.bounceCup != null && s.team === team).length;
+			const clampCups = (n) => Math.max(0, Math.min(10, n));
+			teamARemainingCups = clampCups(10 - sunkBy('B'));
+			teamBRemainingCups = clampCups(10 - sunkBy('A'));
+		}
 
-		const shots = await prisma.shot.findMany({
-			where: { matchId: match.id },
-			select: { hit: true, bounceCup: true, team: true }
-		});
-
-		const shotWithHitTeamA = shots.filter((s) => s.hit && s.team === 'A');
-		const shotWithHitTeamB = shots.filter((s) => s.hit && s.team === 'B');
-		const shotWithBounceTeamA = shots.filter((s) => s.bounceCup != null && s.team === 'A');
-		const shotWithBounceTeamB = shots.filter((s) => s.bounceCup != null && s.team === 'B');
-
-		const teamBRemainingCups = 10 - shotWithHitTeamA.length - shotWithBounceTeamA.length;
-		const teamARemainingCups = 10 - shotWithHitTeamB.length - shotWithBounceTeamB.length;
-
-		const teamAScore = match.winnerA ? 1 : 0;
-		const teamBScore = match.winnerB ? 1 : 0;
-
+		const teamAElo = average(teamAIds);
+		const teamBElo = average(teamBIds);
 		const eloVariationTeamA = calculateElo(teamAElo, teamBElo, {
-			didWin: teamAScore === 1,
+			didWin: match.winnerA,
 			playerCupsRemaining: teamARemainingCups,
 			opponentCupsRemaining: teamBRemainingCups
 		});
 		const eloVariationTeamB = calculateElo(teamBElo, teamAElo, {
-			didWin: teamBScore === 1,
+			didWin: match.winnerB,
 			playerCupsRemaining: teamBRemainingCups,
 			opponentCupsRemaining: teamARemainingCups
 		});
 
 		await prisma.match.update({
 			where: { id: match.id },
-			data: {
-				eloVariationTeamA,
-				eloVariationTeamB
-			}
+			data: { eloVariationTeamA, eloVariationTeamB }
 		});
-
-		for (const id of teamAIds) {
-			playerIdToElo.set(id, (playerIdToElo.get(id) ?? 1000) + eloVariationTeamA);
-		}
-		for (const id of teamBIds) {
-			playerIdToElo.set(id, (playerIdToElo.get(id) ?? 1000) + eloVariationTeamB);
-		}
+		addTo(teamAIds, eloVariationTeamA);
+		addTo(teamBIds, eloVariationTeamB);
 	}
+
+	// Games of a series never carry an Elo change of their own
+	await prisma.match.updateMany({
+		where: { seriesId: { not: null } },
+		data: { eloVariationTeamA: null, eloVariationTeamB: null }
+	});
 
 	// Persist final ELOs
 	const updates = [];

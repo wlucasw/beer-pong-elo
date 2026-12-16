@@ -1,0 +1,62 @@
+// Elo maths (docs/elo.md). Pure functions, no database access.
+// ⚠ scripts/backfill-elo.js keeps its own copy of these formulas (it can't import $lib):
+// change both together.
+
+/** Rating points at stake: high on purpose, ratings move fast in a small group. */
+export const K = 120;
+
+/** Probability that a team rated `rating` beats a team rated `opponentRating` (0…1). */
+export function expectedScore(rating: number, opponentRating: number): number {
+	return 1 / (1 + Math.pow(10, (opponentRating - rating) / 400));
+}
+
+/** Average rating of a team; this is the rating used against the other team. */
+export function teamRating(elos: number[]): number {
+	return elos.reduce((sum, elo) => sum + elo, 0) / elos.length;
+}
+
+/** `0.6 + 0.4 × margin`: from 0.6 for the narrowest win to 1 for the clearest. */
+function multiplier(margin: number): number {
+	return 0.6 + 0.4 * margin;
+}
+
+/**
+ * Elo change of one team after a single match (docs/elo.md §3).
+ * The margin is the absolute cups-left difference, capped at 10.
+ */
+export function calculateMatchElo(
+	playerElo: number,
+	opponentElo: number,
+	{
+		didWin,
+		playerCupsRemaining,
+		opponentCupsRemaining,
+		k = K
+	}: {
+		didWin: boolean;
+		playerCupsRemaining: number; // 0..10
+		opponentCupsRemaining: number; // 0..10
+		k?: number;
+	}
+): number {
+	const expected = expectedScore(playerElo, opponentElo);
+	const outcome = didWin ? 1 : 0;
+	// Equal cups remaining → 0 (multiplier 0.6); 10 cups difference → 1 (multiplier 1)
+	const margin = Math.min(Math.abs(playerCupsRemaining - opponentCupsRemaining), 10) / 10;
+	return Math.round(k * (outcome - expected) * multiplier(margin));
+}
+
+/**
+ * Elo change of one team when a series ends (docs/features/best-of-series.md §5.2).
+ * `margin` (0…1) comes from `seriesMargin` in `./series.ts`; it is 1 for a forfeit.
+ */
+export function calculateSeriesElo(
+	teamElo: number,
+	opponentElo: number,
+	{ didWin, margin, k = K }: { didWin: boolean; margin: number; k?: number }
+): number {
+	const expected = expectedScore(teamElo, opponentElo);
+	const outcome = didWin ? 1 : 0;
+	const clamped = Math.min(Math.max(margin, 0), 1);
+	return Math.round(k * (outcome - expected) * multiplier(clamped));
+}
