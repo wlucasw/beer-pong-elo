@@ -66,36 +66,36 @@ function seriesResult(bestOf: number, games: SeriesGameResult[], forfeitBy?: 1 |
 	const { margin } = seriesMargin({ bestOf, games, winnerTeam, forfeit: !!forfeitBy });
 	return {
 		margin,
-		winner: calculateSeriesElo(1000, 1000, { didWin: true, margin }),
-		loser: calculateSeriesElo(1000, 1000, { didWin: false, margin })
+		winner: calculateSeriesElo(1000, 1000, { didWin: true, margin, bestOf }),
+		loser: calculateSeriesElo(1000, 1000, { didWin: false, margin, bestOf })
 	};
 }
 
-// docs/features/best-of-series.md §5.4 (K = 120, both teams at 1000)
+// docs/features/best-of-series.md §5.4 (K = 120, both teams at 1000, swing × √bestOf)
 describe('calculateSeriesElo (best-of-series §5.4 worked examples)', () => {
-	it('BO3 won 2–0, games won 10–0 and 10–0 → ±60', () => {
+	it('BO3 won 2–0, games won 10–0 and 10–0 → ±104', () => {
 		const r = seriesResult(3, [finishedGame(1, 1, 10, 0), finishedGame(2, 1, 10, 0)]);
 		expect(r.margin).toBe(1);
-		expect(r).toMatchObject({ winner: 60, loser: -60 });
+		expect(r).toMatchObject({ winner: 104, loser: -104 });
 	});
 
-	it('BO3 won 2–0, cup differences +3 and +5 → ±53', () => {
+	it('BO3 won 2–0, cup differences +3 and +5 → ±91', () => {
 		const r = seriesResult(3, [finishedGame(1, 1, 3, 0), finishedGame(2, 1, 5, 0)]);
 		expect(r.margin).toBeCloseTo(0.7);
-		expect(r).toMatchObject({ winner: 53, loser: -53 });
+		expect(r).toMatchObject({ winner: 91, loser: -91 });
 	});
 
-	it('BO3 won 2–1, cup differences +4, −2, +3 → ±44', () => {
+	it('BO3 won 2–1, cup differences +4, −2, +3 → ±76', () => {
 		const r = seriesResult(3, [
 			finishedGame(1, 1, 4, 0),
 			finishedGame(2, 2, 2, 0), // −2 for team 1
 			finishedGame(3, 1, 3, 0)
 		]);
 		expect(r.margin).toBeCloseTo(1 / 3);
-		expect(r).toMatchObject({ winner: 44, loser: -44 });
+		expect(r).toMatchObject({ winner: 76, loser: -76 });
 	});
 
-	it('BO5 won 3–2, cup differences +1, −5, +2, −3, +1 (cups clamped to 0) → ±40', () => {
+	it('BO5 won 3–2, cup differences +1, −5, +2, −3, +1 (cups clamped to 0) → ±89', () => {
 		const r = seriesResult(5, [
 			finishedGame(1, 1, 1, 0),
 			finishedGame(2, 2, 5, 0),
@@ -104,17 +104,36 @@ describe('calculateSeriesElo (best-of-series §5.4 worked examples)', () => {
 			finishedGame(5, 1, 1, 0)
 		]);
 		expect(r.margin).toBeCloseTo(1 / 6);
-		expect(r).toMatchObject({ winner: 40, loser: -40 });
+		expect(r).toMatchObject({ winner: 89, loser: -89 });
 	});
 
-	it('BO5, team 2 forfeits while leading 1–0 → ±60', () => {
+	it('BO5, team 2 forfeits while leading 1–0 → ±134', () => {
 		const r = seriesResult(5, [finishedGame(1, 2, 4, 0)], 2);
 		expect(r.margin).toBe(1);
-		expect(r).toMatchObject({ winner: 60, loser: -60 });
+		expect(r).toMatchObject({ winner: 134, loser: -134 });
 	});
 
 	it('clamps an out-of-range margin', () => {
-		expect(calculateSeriesElo(1000, 1000, { didWin: true, margin: 2 })).toBe(60);
-		expect(calculateSeriesElo(1000, 1000, { didWin: true, margin: -1 })).toBe(36);
+		expect(calculateSeriesElo(1000, 1000, { didWin: true, margin: 2, bestOf: 3 })).toBe(104);
+		expect(calculateSeriesElo(1000, 1000, { didWin: true, margin: -1, bestOf: 3 })).toBe(62);
+	});
+
+	it('scales the swing by √bestOf, BO1 matching a single match', () => {
+		for (const [elo, opponent] of [
+			[1000, 1000],
+			[1200, 1000],
+			[950, 1130]
+		]) {
+			for (const didWin of [true, false]) {
+				expect(calculateSeriesElo(elo, opponent, { didWin, margin: 1, bestOf: 1 })).toBe(
+					calculateMatchElo(elo, opponent, {
+						didWin,
+						playerCupsRemaining: didWin ? 10 : 0,
+						opponentCupsRemaining: didWin ? 0 : 10
+					})
+				);
+			}
+		}
+		expect(calculateSeriesElo(1000, 1000, { didWin: true, margin: 1, bestOf: 11 })).toBe(199);
 	});
 });

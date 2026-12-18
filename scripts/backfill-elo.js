@@ -18,11 +18,11 @@ function calculateElo(
 }
 
 // Elo change of one team when a series ends (src/lib/server/elo.ts › calculateSeriesElo)
-function calculateSeriesElo(teamElo, opponentElo, { didWin, margin, k = 120 }) {
+function calculateSeriesElo(teamElo, opponentElo, { didWin, margin, bestOf, k = 120 }) {
 	const expected = 1 / (1 + Math.pow(10, (opponentElo - teamElo) / 400));
 	const outcome = didWin ? 1 : 0;
 	const clamped = Math.min(Math.max(margin, 0), 1);
-	return Math.round(k * (outcome - expected) * (0.6 + 0.4 * clamped));
+	return Math.round(Math.sqrt(bestOf) * k * (outcome - expected) * (0.6 + 0.4 * clamped));
 }
 
 // Series rules (src/lib/server/series.ts): sides swap every game, team 1 on A in odd games
@@ -231,11 +231,13 @@ async function main() {
 			const rating2 = average(team2);
 			const eloVariationTeam1 = calculateSeriesElo(rating1, rating2, {
 				didWin: series.winnerTeam === 1,
-				margin
+				margin,
+				bestOf: series.bestOf
 			});
 			const eloVariationTeam2 = calculateSeriesElo(rating2, rating1, {
 				didWin: series.winnerTeam === 2,
-				margin
+				margin,
+				bestOf: series.bestOf
 			});
 			await prisma.series.update({
 				where: { id: series.id },

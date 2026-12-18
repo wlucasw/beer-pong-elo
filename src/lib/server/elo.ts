@@ -49,14 +49,16 @@ export function calculateMatchElo(
 /**
  * Elo change of one team when a series ends (docs/features/best-of-series.md §5.2).
  * `margin` (0…1) comes from `seriesMargin` in `./series.ts`; it is 1 for a forfeit.
+ * The swing is scaled by `√bestOf`: longer series weigh more, without one BO11
+ * outweighing a whole season (BO1 → ×1, BO3 → ×1.73 … BO11 → ×3.32).
  */
 export function calculateSeriesElo(
 	teamElo: number,
 	opponentElo: number,
-	{ didWin, margin, k = K }: { didWin: boolean; margin: number; k?: number }
+	{ didWin, margin, bestOf, k = K }: { didWin: boolean; margin: number; bestOf: number; k?: number }
 ): number {
 	const expected = expectedScore(teamElo, opponentElo);
 	const outcome = didWin ? 1 : 0;
 	const clamped = Math.min(Math.max(margin, 0), 1);
-	return Math.round(k * (outcome - expected) * multiplier(clamped));
+	return Math.round(Math.sqrt(bestOf) * k * (outcome - expected) * multiplier(clamped));
 }

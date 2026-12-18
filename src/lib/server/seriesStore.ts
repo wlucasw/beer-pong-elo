@@ -182,10 +182,12 @@ export async function finishSeries(
 	const rating1 = teamRating(teams[1].map((id) => eloOf.get(id) ?? 1000));
 	const rating2 = teamRating(teams[2].map((id) => eloOf.get(id) ?? 1000));
 	const eloVariationTeam1 = calculateSeriesElo(rating1, rating2, {
+		bestOf: series.bestOf,
 		didWin: winnerTeam === 1,
 		margin
 	});
 	const eloVariationTeam2 = calculateSeriesElo(rating2, rating1, {
+		bestOf: series.bestOf,
 		didWin: winnerTeam === 2,
 		margin
 	});
