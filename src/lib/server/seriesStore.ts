@@ -11,9 +11,11 @@ import type {
 	SeriesSummary,
 	SeriesTeam
 } from '$lib/types';
-import { calculateSeriesElo, teamRating } from './elo';
+import { applySinglesFloor, calculateSeriesElo, seriesSinglesReplay, teamRating } from './elo';
 import { ApiError } from './http';
 import {
+	cupsLeft,
+	gameWinner,
 	otherTeam,
 	seriesMargin,
 	seriesScore,
@@ -181,16 +183,34 @@ export async function finishSeries(
 	const eloOf = new Map(series.players.map((p) => [p.playerId, p.player.elo]));
 	const rating1 = teamRating(teams[1].map((id) => eloOf.get(id) ?? 1000));
 	const rating2 = teamRating(teams[2].map((id) => eloOf.get(id) ?? 1000));
-	const eloVariationTeam1 = calculateSeriesElo(rating1, rating2, {
-		bestOf: series.bestOf,
-		didWin: winnerTeam === 1,
-		margin
-	});
-	const eloVariationTeam2 = calculateSeriesElo(rating2, rating1, {
-		bestOf: series.bestOf,
-		didWin: winnerTeam === 2,
-		margin
-	});
+	// Floor: never less than the finished games would have given as single matches
+	const singles1 = seriesSinglesReplay(
+		rating1,
+		rating2,
+		games.flatMap((game) => {
+			const winner = gameWinner(game);
+			if (!winner) return [];
+			return [{ winnerTeam: winner, team1Cups: cupsLeft(game, 1), team2Cups: cupsLeft(game, 2) }];
+		})
+	);
+	const eloVariationTeam1 = applySinglesFloor(
+		calculateSeriesElo(rating1, rating2, {
+			bestOf: series.bestOf,
+			didWin: winnerTeam === 1,
+			margin
+		}),
+		singles1,
+		winnerTeam === 1
+	);
+	const eloVariationTeam2 = applySinglesFloor(
+		calculateSeriesElo(rating2, rating1, {
+			bestOf: series.bestOf,
+			didWin: winnerTeam === 2,
+			margin
+		}),
+		-singles1,
+		winnerTeam === 2
+	);
 
 	const { count } = await tx.series.updateMany({
 		where: { id: seriesId, status: 'ONGOING' },

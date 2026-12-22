@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { calculateMatchElo, calculateSeriesElo, expectedScore, teamRating } from './elo';
+import {
+	applySinglesFloor,
+	calculateMatchElo,
+	calculateSeriesElo,
+	expectedScore,
+	seriesSinglesReplay,
+	teamRating
+} from './elo';
 import { seriesMargin, seriesScore, seriesWinner, type SeriesGameResult } from '$lib/series';
 import { finishedGame } from '$lib/test-helpers';
 
@@ -135,5 +142,44 @@ describe('calculateSeriesElo (best-of-series §5.4 worked examples)', () => {
 			}
 		}
 		expect(calculateSeriesElo(1000, 1000, { didWin: true, margin: 1, bestOf: 11 })).toBe(199);
+	});
+});
+
+// Singles floor: a series never counts for less than its games played as single matches
+describe('seriesSinglesReplay and applySinglesFloor', () => {
+	it('replays the games in order, ratings moving after each game', () => {
+		// 1000 vs 1000: +60 (10–0), then 1060 vs 940 → +40 (10–0)
+		const games = [
+			{ winnerTeam: 1 as const, team1Cups: 10, team2Cups: 0 },
+			{ winnerTeam: 1 as const, team1Cups: 10, team2Cups: 0 }
+		];
+		expect(seriesSinglesReplay(1000, 1000, games)).toBe(100);
+	});
+
+	it('counts missing cups as 0 (narrowest margin)', () => {
+		expect(
+			seriesSinglesReplay(1000, 1000, [{ winnerTeam: 2, team1Cups: null, team2Cups: null }])
+		).toBe(-36);
+	});
+
+	it('lifts an underdog who wins a BO3 2–1 to the singles total', () => {
+		// 845 vs 1268: lose 0–10, then win 9–0 and 10–0
+		const games = [
+			{ winnerTeam: 2 as const, team1Cups: 0, team2Cups: 10 },
+			{ winnerTeam: 1 as const, team1Cups: 9, team2Cups: 0 },
+			{ winnerTeam: 1 as const, team1Cups: 10, team2Cups: 0 }
+		];
+		// margin: games 0.5, cups (−10 + 9 + 10) / 30 = 0.3 → 0.4
+		const series1 = calculateSeriesElo(845, 1268, { didWin: true, margin: 0.4, bestOf: 3 });
+		const series2 = calculateSeriesElo(1268, 845, { didWin: false, margin: 0.4, bestOf: 3 });
+		const singles = seriesSinglesReplay(845, 1268, games);
+		expect(series1).toBeLessThan(singles);
+		expect(applySinglesFloor(series1, singles, true)).toBe(singles);
+		expect(applySinglesFloor(series2, -singles, false)).toBe(-singles);
+	});
+
+	it('keeps the series value when it is already bigger', () => {
+		expect(applySinglesFloor(104, 100, true)).toBe(104);
+		expect(applySinglesFloor(-104, -100, false)).toBe(-104);
 	});
 });

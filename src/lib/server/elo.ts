@@ -62,3 +62,45 @@ export function calculateSeriesElo(
 	const clamped = Math.min(Math.max(margin, 0), 1);
 	return Math.round(Math.sqrt(bestOf) * k * (outcome - expected) * multiplier(clamped));
 }
+
+/** A finished game of a series, as the singles replay needs it. */
+export type SeriesEloGame = {
+	winnerTeam: 1 | 2;
+	/** Cups each team had left; null (not stored) counts as 0. */
+	team1Cups: number | null;
+	team2Cups: number | null;
+};
+
+/**
+ * Team 1's net Elo change if the series' finished games had been played as single matches,
+ * in order, starting from the given team ratings (best-of-series §5.2, singles floor).
+ * Team 2's change is the opposite.
+ */
+export function seriesSinglesReplay(
+	team1Rating: number,
+	team2Rating: number,
+	games: SeriesEloGame[]
+): number {
+	let rating1 = team1Rating;
+	let rating2 = team2Rating;
+	let total = 0;
+	for (const game of games) {
+		const change = calculateMatchElo(rating1, rating2, {
+			didWin: game.winnerTeam === 1,
+			playerCupsRemaining: game.team1Cups ?? 0,
+			opponentCupsRemaining: game.team2Cups ?? 0
+		});
+		total += change;
+		rating1 += change;
+		rating2 -= change;
+	}
+	return total;
+}
+
+/**
+ * A series never counts for less than its games would have as single matches:
+ * the winner gets at least the singles replay, the loser loses at least as much.
+ */
+export function applySinglesFloor(variation: number, singles: number, didWin: boolean): number {
+	return didWin ? Math.max(variation, singles) : Math.min(variation, singles);
+}

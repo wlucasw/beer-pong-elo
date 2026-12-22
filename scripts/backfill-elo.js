@@ -25,6 +25,28 @@ function calculateSeriesElo(teamElo, opponentElo, { didWin, margin, bestOf, k = 
 	return Math.round(Math.sqrt(bestOf) * k * (outcome - expected) * (0.6 + 0.4 * clamped));
 }
 
+// Singles floor (src/lib/server/elo.ts › seriesSinglesReplay, applySinglesFloor):
+// a series never counts for less than its finished games would have as single matches
+function seriesSinglesReplay(rating1, rating2, series) {
+	let total = 0;
+	for (const game of series.games) {
+		const winner = gameWinner(game);
+		if (!winner) continue;
+		const change = calculateElo(rating1, rating2, {
+			didWin: winner === 1,
+			playerCupsRemaining: cupsLeft(game, 1) ?? 0,
+			opponentCupsRemaining: cupsLeft(game, 2) ?? 0
+		});
+		total += change;
+		rating1 += change;
+		rating2 -= change;
+	}
+	return total;
+}
+
+const applySinglesFloor = (variation, singles, didWin) =>
+	didWin ? Math.max(variation, singles) : Math.min(variation, singles);
+
 // Series rules (src/lib/server/series.ts): sides swap every game, team 1 on A in odd games
 const teamOnSide = (gameNumber, side) => ((gameNumber % 2 === 1) === (side === 'A') ? 1 : 2);
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
@@ -229,16 +251,25 @@ async function main() {
 			const margin = seriesMargin(series, series.winnerTeam);
 			const rating1 = average(team1);
 			const rating2 = average(team2);
-			const eloVariationTeam1 = calculateSeriesElo(rating1, rating2, {
-				didWin: series.winnerTeam === 1,
-				margin,
-				bestOf: series.bestOf
-			});
-			const eloVariationTeam2 = calculateSeriesElo(rating2, rating1, {
-				didWin: series.winnerTeam === 2,
-				margin,
-				bestOf: series.bestOf
-			});
+			const singles1 = seriesSinglesReplay(rating1, rating2, series);
+			const eloVariationTeam1 = applySinglesFloor(
+				calculateSeriesElo(rating1, rating2, {
+					didWin: series.winnerTeam === 1,
+					margin,
+					bestOf: series.bestOf
+				}),
+				singles1,
+				series.winnerTeam === 1
+			);
+			const eloVariationTeam2 = applySinglesFloor(
+				calculateSeriesElo(rating2, rating1, {
+					didWin: series.winnerTeam === 2,
+					margin,
+					bestOf: series.bestOf
+				}),
+				-singles1,
+				series.winnerTeam === 2
+			);
 			await prisma.series.update({
 				where: { id: series.id },
 				data: { eloVariationTeam1, eloVariationTeam2 }
