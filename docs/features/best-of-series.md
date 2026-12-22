@@ -168,7 +168,7 @@ Elo changes **once per series**, in the transaction that sets the series to `FIN
 
 ### 5.2 Formula
 
-The formula keeps the structure from [elo.md §3](../elo.md#3-formula). Only the margin is new.
+The formula keeps the structure from [elo.md §3](../elo.md#3-formula). Only the margin and the length factor are new.
 
 ```
 winsNeeded    = (bestOf + 1) / 2
@@ -181,27 +181,34 @@ cupsDiff      = Σ over the FINISHED games of (winner team's cups left − loser
 cupsMargin    = clamp(cupsDiff / (10 × finishedGames), 0, 1)        // 0 if no finished game
 margin        = 0.5 × gamesMargin + 0.5 × cupsMargin
 multiplier    = 0.6 + 0.4 × margin
-variation     = round(K × (outcome − expected) × multiplier), K = 120
+lengthFactor  = √bestOf                                              // 1.73 for a BO3 … 3.32 for a BO11
+variation     = round(lengthFactor × K × (outcome − expected) × multiplier), K = 120
+
+singles       = team's net change if the FINISHED games had been single matches, replayed in order
+                from the same ratings (calculateMatchElo, ratings updated after each game)
+final         = max(variation, singles) for the winner, min(variation, singles) for the loser
 ```
 
 - Each game's cups left are the remaining cups stored on that game (§4.1). Use `sideOfTeam(gameNumber, team)` to know whether a team's cups are `teamARemainingCups` or `teamBRemainingCups`.
 - `cupsDiff` is **signed from the winner's point of view** (unlike single matches, which use an absolute value) and is clamped at 0. A team that wins the series while losing on cups gets no cup bonus.
 - **Ratings used:** each player's Elo at the moment the series ends. Nothing changes a player's Elo during the series unless they also play some other match at the same time. Using the ratings at the end is what `backfill:elo` will reproduce, since it replays the series at its end date (§5.4).
+- **Length factor:** a longer series is a stronger result, so its swing is multiplied by `√bestOf`. The square root keeps long series heavy without letting one series outweigh a whole season: a BO11 is worth about 3 clear single-match wins, not 11. A BO1 would get ×1, i.e. exactly a single match.
+- **Singles floor:** a series never counts for less than its games would have as single matches. Without it, an underdog who wins a BO3 2–1 could gain less than with three single matches (the expected loss costs little, each upset win pays a lot, and a 2–1 lowers the margin). In the even-team examples of §5.4 the series value is already bigger, so the floor changes nothing there.
 - The variation is stored in `Series.eloVariationTeam1/2` and added to every player of that team, as today.
 
 ### 5.3 Forfeit rule
 
-For a forfeit, **`margin = 1`** (multiplier 1), whatever the score at that point. This way, forfeiting can never reduce the points a team loses. `expected` and `outcome` are computed the usual way.
+For a forfeit, **`margin = 1`** (multiplier 1), whatever the score at that point. The length factor still applies. This way, forfeiting can never reduce the points a team loses. `expected` and `outcome` are computed the usual way.
 
-### 5.4 Worked examples (K = 120, both teams at 1000, so expected = 0.5)
+### 5.4 Worked examples (K = 120, both teams at 1000, so expected = 0.5; BO3 × √3 ≈ 1.732, BO5 × √5 ≈ 2.236)
 
 | Situation                                       | gamesMargin | cupsMargin     | margin | multiplier | Winners / losers |
 | ----------------------------------------------- | ----------- | -------------- | ------ | ---------- | ---------------- |
-| BO3 won 2–0, games won by 10–0 and 10–0         | 1           | 20 / 20 = 1    | 1      | 1.00       | +60 / −60        |
-| BO3 won 2–0, cup differences +3 and +5          | 1           | 8 / 20 = 0.4   | 0.7    | 0.88       | +53 / −53        |
-| BO3 won 2–1, cup differences +4, −2, +3         | 0.5         | 5 / 30 = 0.167 | 0.333  | 0.733      | +44 / −44        |
-| BO5 won 3–2, cup differences +1, −5, +2, −3, +1 | 0.333       | −4 → 0         | 0.167  | 0.667      | +40 / −40        |
-| BO5, team 2 forfeits at 1–0 for team 2          | n/a         | n/a            | 1      | 1.00       | +60 / −60        |
+| BO3 won 2–0, games won by 10–0 and 10–0         | 1           | 20 / 20 = 1    | 1      | 1.00       | +104 / −104      |
+| BO3 won 2–0, cup differences +3 and +5          | 1           | 8 / 20 = 0.4   | 0.7    | 0.88       | +91 / −91        |
+| BO3 won 2–1, cup differences +4, −2, +3         | 0.5         | 5 / 30 = 0.167 | 0.333  | 0.733      | +76 / −76        |
+| BO5 won 3–2, cup differences +1, −5, +2, −3, +1 | 0.333       | −4 → 0         | 0.167  | 0.667      | +89 / −89        |
+| BO5, team 2 forfeits at 1–0 for team 2          | n/a         | n/a            | 1      | 1.00       | +134 / −134      |
 
 Put these examples in the Vitest suite.
 
