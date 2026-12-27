@@ -257,27 +257,32 @@ Full names are always available via a tooltip (desktop) or tap (phone) on a tag.
 - Stroke 2 (default); icons inherit `currentColor`.
 - Icon-only buttons always have `aria-label` and a tooltip on desktop.
 
-| Concept                  | Icon                           |
-| ------------------------ | ------------------------------ |
-| Accueil                  | `house`                        |
-| Démarrer un match        | `play`                         |
-| Classement               | `trophy`                       |
-| Historique               | `history`                      |
-| Hall of Fame             | `award`, medals `medal`        |
-| Liste de soirée          | `list-checks`                  |
-| Joueur                   | `user`                         |
-| Touché                   | `check`                        |
-| Raté                     | `x`                            |
-| Rebond                   | `corner-right-down`            |
-| Contre                   | `swords`                       |
-| Défaire                  | `undo-2`                       |
-| Terminer / Fin de partie | `flag`                         |
-| Fin rapide               | `zap`                          |
-| Recalculer les manches   | `settings-2`                   |
-| Elo / tendances          | `trending-up`, `trending-down` |
-| Précision                | `crosshair`                    |
-| Date / soirée            | `calendar`                     |
-| Thème clair/sombre       | `sun` / `moon`                 |
+| Concept                          | Icon                            |
+| -------------------------------- | ------------------------------- |
+| Accueil                          | `house`                         |
+| Démarrer un match                | `play`                          |
+| Classement                       | `trophy`                        |
+| Historique                       | `history`                       |
+| Hall of Fame                     | `award`, medals `medal`         |
+| Liste de soirée                  | `list-checks`                   |
+| Joueur                           | `user`                          |
+| Touché                           | `check`                         |
+| Raté                             | `x`                             |
+| Rebond                           | `corner-right-down`             |
+| Contre                           | `swords`                        |
+| Défaire                          | `undo-2`                        |
+| Terminer / Fin de partie         | `flag`                          |
+| Fin rapide                       | `zap`                           |
+| Recalculer les manches           | `settings-2`                    |
+| Elo / tendances                  | `trending-up`, `trending-down`  |
+| Précision                        | `crosshair`                     |
+| Date / soirée                    | `calendar`                      |
+| Surprise (upset)                 | `dices`                         |
+| Tirs réussis / ratés d'affilée   | `flame` / `x`                   |
+| Remontée                         | `undo`                          |
+| Série de victoires / de défaites | `trophy` / `cloud-rain`         |
+| Meilleure / pire soirée          | `calendar-check` / `calendar-x` |
+| Thème clair/sombre               | `sun` / `moon`                  |
 
 ---
 
@@ -304,7 +309,7 @@ Sizes: `sm` 36px, `default` 44px, `lg` 56px (match screens). Labels: infinitive 
 ### 9.2 Cards and sections
 
 - `Card` on `--card`, radius `xl`, padding `p-4` (phone) / `p-6`.
-- Collapsible sections (player page): `Collapsible` with title in Barlow Condensed `text-lg`, chevron rotating, optional control (switch) on the right of the header. The **first chart is open by default**; others closed.
+- Collapsible sections (player page): `Collapsible` with title in Barlow Condensed `text-lg`, chevron rotating, optional control (switch) on the right of the header. The **first chart and « Records » are open by default**; others closed.
 
 ### 9.3 Tables (stats)
 
@@ -424,7 +429,7 @@ The heart of the match screens. Always dark (`--bp-board-*`), sticky at the top 
 ### 9.14 Stat tiles and player header (stats pages)
 
 - **Player header:** name in Barlow Condensed `text-2xl`; Elo in LED `led-md` on a small scoreboard panel; below it the record `74–72` and Winrate. Fun extras (crown, titles) stay as content, rendered with lucide icons.
-- **Stat tiles:** grid of neutral tiles (`muted` background, label `text-xs muted-foreground` above, value `text-xl` 600 `tabular-nums` below). 2 columns on phone, 4 on desktop. Values are **neutral**; a tile may show a small colored delta with arrow underneath when it's compared to something (e.g. « ▲ 2,1 pts vs moyenne »). Each stat has an info tooltip with its definition from the glossary.
+- **Stat tiles:** grid of neutral tiles (`muted` background, label `text-xs muted-foreground` above, value `text-xl` 600 `tabular-nums` below). 2 columns on phone, 4 on desktop. Values are **neutral**; a tile may show a small colored delta with arrow underneath when it's compared to something (e.g. « ▲ 2,1 pts vs moyenne »). Each stat has an info tooltip with its definition from the glossary. A tile that opens a page is clickable as a whole, except its « i ».
 - Order: Parties, Winrate, Précision, Précision de contre, Clutch (≤ 3 verres), Rebonds par partie, Score de défense (with its tooltip: « Négatif = les adversaires visent moins bien contre toi »).
 
 ### 9.15 Leaderboard
@@ -442,8 +447,9 @@ The heart of the match screens. Always dark (`--bp-board-*`), sticky at the top 
 
 ### 9.17 Hall of Fame
 
+- Six tabs under the title (Parties, Exploits, Carrière, Duos, Face-à-face, Hall of Shame), 44px high: active tab in amber with a 2px amber underline. On phone they stay on one line and scroll sideways, with a fade on the right edge.
 - Cards in a 1-column (phone) / 2-column grid. Title Barlow Condensed with a lucide icon (no emoji), threshold as subtitle (« Min. 5 parties »).
-- Rows: medal icon in gold/silver/bronze + rank number, names (wrap to 2 lines instead of truncating mid-name; sides separated by « vs »), date in `muted-foreground`, value right-aligned in `text-lg` 600 with its unit in `muted-foreground` (`127 tirs`, `±90 Elo`).
+- Rows: medal icon in gold/silver/bronze + rank number, names (wrap, never cut; sides separated by « vs »), date in `muted-foreground`, value right-aligned in `text-lg` 600 with its unit in `muted-foreground` (`127 tirs`, `±90 Elo`).
 
 ### 9.18 Liste de soirée
 

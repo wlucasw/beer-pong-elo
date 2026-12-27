@@ -176,6 +176,7 @@ All endpoints are under `/api`, take and return JSON, and have no authentication
 | `GET /api/player/:id`                    | n/a                     | `PlayerDetail`: player + `matchesPlayed`, `wins`, `losses`, `winPercent`, `accuracy` (computed live) + `recentMatches: { id, createdAt, opponents, won, eloVariation }[]` (every finished match, newest first) | `404`                      |
 | `GET /api/player/:id/statistics`         | n/a                     | `PlayerStats` from the `Statistics` row, percentages ×100; computed live (with `opponentsAccuracyDiff = 0`) if there is no row                                                                                 | `400` bad id               |
 | `GET /api/player/:id/cup-accuracy`       | n/a                     | `CupAccuracyPoint[]` for 10 → 1 cups remaining: `{ cupsRemaining, hits, total, accuracy }`                                                                                                                     | `400` bad id               |
+| `GET /api/player/:id/records`            | n/a                     | `PlayerRecordsData`: highest / lowest Elo, longest win / losing streak, most hits / misses in a row, biggest comeback, each `null` if there is none. Same rules as the [Hall of Fame](#hall-of-fame).          | `400` bad id               |
 | `GET /api/player/:id/matchups`           | n/a                     | `{ byOpponents, byPartners }` (`MatchupApiRow[]`, sorted by games)                                                                                                                                             | `400` bad id               |
 | `GET /api/player/:id/matchups/opponents` | n/a                     | `byOpponents` only                                                                                                                                                                                             | `400`                      |
 | `GET /api/player/:id/matchups/partners`  | n/a                     | `byPartners` only                                                                                                                                                                                              | `400`                      |
@@ -203,21 +204,29 @@ All endpoints are under `/api`, take and return JSON, and have no authentication
 
 ### Hall of Fame
 
-`GET /api/halloffame` returns `HallOfFameData`: 16 top-3 lists. Only `FINISHED` matches count.
+`GET /api/halloffame` returns `HallOfFameData`: 26 top-3 lists. Only `FINISHED` matches count.
 
-| Key                              | Ranking                                             | Source                                |
-| -------------------------------- | --------------------------------------------------- | ------------------------------------- | --- | ------- |
-| `longestGames` / `shortestGames` | Matches with the most / fewest shots                | raw SQL count of `Shot`               |
-| `mostBouncesPerGame`             | `bounceShots ÷ matchesPlayed`                       | `Statistics`, players with ≥ 5 games  |
-| `mostCountersInGame`             | Counter hits in one match                           | `Shot` where `isCounter and hit`      |
-| `mostCountersScoredInGame`       | Counter hits by one player in one match             | same, by player                       |
-| `biggestEloSwings`               | `                                                   | eloVariationTeamA                     | `   | `Match` |
-| `bestCounterAccuracy`            | `counterAccuracy`                                   | `Statistics`, ≥ 5 games, > 0          |
-| `bestSingleGameAccuracy`         | Accuracy in one match, non-counter shots, ≥ 8 shots | raw SQL                               |
-| `best/worstDuoWinRate`           | Duo win rate − average of both players' win rates   | raw SQL, duos with ≥ 5 games together |
-| `best/worstDuoAccuracy`          | Duo accuracy − average of both players' accuracies  | same                                  |
-| `best/worstOpponentWinRate`      | Win rate against one opponent − own win rate        | raw SQL, ≥ 5 games face to face       |
-| `best/worstOpponentAccuracy`     | Accuracy against one opponent − own accuracy        | same                                  |
+| Key                                          | Ranking                                                                                                    | Source                                |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------- | --- | ------- |
+| `longestGames` / `shortestGames`             | Matches with the most / fewest shots                                                                       | raw SQL count of `Shot`               |
+| `mostBouncesPerGame`                         | `bounceShots ÷ matchesPlayed`                                                                              | `Statistics`, players with ≥ 5 games  |
+| `mostCountersInGame`                         | Counter hits in one match                                                                                  | `Shot` where `isCounter and hit`      |
+| `mostCountersScoredInGame`                   | Counter hits by one player in one match                                                                    | same, by player                       |
+| `biggestEloSwings`                           | `                                                                                                          | eloVariationTeamA                     | `   | `Match` |
+| `bestCounterAccuracy`                        | `counterAccuracy`                                                                                          | `Statistics`, ≥ 5 games, > 0          |
+| `bestSingleGameAccuracy`                     | Accuracy in one match, non-counter shots, ≥ 8 shots                                                        | raw SQL                               |
+| `best/worstDuoWinRate`                       | Duo win rate − average of both players' win rates                                                          | raw SQL, duos with ≥ 5 games together |
+| `best/worstDuoAccuracy`                      | Duo accuracy − average of both players' accuracies                                                         | same                                  |
+| `best/worstOpponentWinRate`                  | Win rate against one opponent − own win rate                                                               | raw SQL, ≥ 5 games face to face       |
+| `best/worstOpponentAccuracy`                 | Accuracy against one opponent − own accuracy                                                               | same                                  |
+| `highestElo` / `lowestElo`                   | Best / worst rating reached, above / below 1000 only; one row per player                                   | replay (below)                        |
+| `longestWinStreaks` / `longestLosingStreaks` | Consecutive wins / losses (series games included), at least 2; one row per player                          | replay                                |
+| `bestEvenings` / `worstEvenings`             | Sum of the Elo variations over an evening (noon to noon, Paris time); one row per player and evening       | replay                                |
+| `biggestUpsets`                              | Lowest win chance of the winners before the match, under 50 %; single matches with a stored variation only | replay                                |
+| `biggestComebacks`                           | Most cups the winner was behind; the winner's 10 cups must be in the shots                                 | replay                                |
+| `mostHitsInARow` / `mostMissesInARow`        | One player's consecutive hits / misses in one match, counters included, a bounce being one hit             | replay                                |
+
+The last 10 lists come from `src/lib/server/hallOfFameRecords.ts`, which replays every finished match and series in order from 1000. As on the Elo chart, a series moves the Elo once, when it ends: its Elo and its games count on that evening. The oldest record wins a tie.
 
 Duo and opponent values are percentage points (`valuePct`, already ×100, one decimal).
 
@@ -231,14 +240,14 @@ Duo and opponent values are percentage points (`valuePct`, already ×100, one de
 
 ## 5. Code layers
 
-| Layer          | Where                                      | Rule today                                                                                                                                               |
-| -------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endpoint       | `src/routes/api/<resource>/.../+server.ts` | Exports `GET` / `POST`. Parses input, calls Prisma or a helper, returns `json()`. Some logic is still inline (Elo, statistics upsert, Hall of Fame SQL). |
-| Server helpers | `src/lib/server/`                          | `matchups.ts` (`computeMatchupsForPlayer`), `recalculateRounds.ts`, `whitelist.ts` (in-memory state). Shared by several endpoints.                       |
-| Data access    | `src/lib/prisma.ts`                        | `import prisma from '$lib/prisma'`. Raw SQL through `prisma.$queryRaw` in the Hall of Fame.                                                              |
-| Shared types   | `src/lib/types.ts`                         | Every API response shape (`PlayerLeaderboard`, `MatchFull`, `ShotRecap`, `HallOfFameData`…), imported by both endpoints and pages.                       |
-| Constants      | `src/lib/constants.ts`                     | Hall of Fame thresholds, also shown in the UI.                                                                                                           |
-| Scripts        | `scripts/*.js`                             | Plain Node ES modules with their own `PrismaClient`; they can't import `$lib` and duplicate logic instead.                                               |
+| Layer          | Where                                      | Rule today                                                                                                                                                                                                                                 |
+| -------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Endpoint       | `src/routes/api/<resource>/.../+server.ts` | Exports `GET` / `POST`. Parses input, calls Prisma or a helper, returns `json()`. Some logic is still inline (Elo, statistics upsert, Hall of Fame SQL).                                                                                   |
+| Server helpers | `src/lib/server/`                          | `matchups.ts` (`computeMatchupsForPlayer`), `recalculateRounds.ts`, `whitelist.ts` (in-memory state), `hallOfFameRecords.ts` (pure replay of the records) and `records.ts` (its queries and response shapes). Shared by several endpoints. |
+| Data access    | `src/lib/prisma.ts`                        | `import prisma from '$lib/prisma'`. Raw SQL through `prisma.$queryRaw` in the Hall of Fame.                                                                                                                                                |
+| Shared types   | `src/lib/types.ts`                         | Every API response shape (`PlayerLeaderboard`, `MatchFull`, `ShotRecap`, `HallOfFameData`…), imported by both endpoints and pages.                                                                                                         |
+| Constants      | `src/lib/constants.ts`                     | Hall of Fame thresholds, also shown in the UI.                                                                                                                                                                                             |
+| Scripts        | `scripts/*.js`                             | Plain Node ES modules with their own `PrismaClient`; they can't import `$lib` and duplicate logic instead.                                                                                                                                 |
 
 ---
 

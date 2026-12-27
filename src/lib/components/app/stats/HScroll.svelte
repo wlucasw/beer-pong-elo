@@ -1,8 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { cn } from '$lib/utils';
 
 	// Wide content scrolls inside its card, never the page; right-edge fade while more is hidden
-	let { children }: { children: Snippet } = $props();
+	let {
+		children,
+		/** Colour of the background it sits on */
+		fadeClass = 'from-card'
+	}: { children: Snippet; fadeClass?: string } = $props();
 
 	let el = $state<HTMLDivElement>();
 	let moreRight = $state(false);
@@ -26,7 +31,7 @@
 	</div>
 	{#if moreRight}
 		<div
-			class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-card"
+			class={cn('pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l', fadeClass)}
 			aria-hidden="true"
 		></div>
 	{/if}

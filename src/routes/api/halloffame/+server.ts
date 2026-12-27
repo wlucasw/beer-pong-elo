@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from '@sveltejs/kit';
 import prisma from '$lib/prisma';
 import { MIN_GAMES_FOR_CAREER_STAT, MIN_SHOTS_FOR_SINGLE_GAME_ACCURACY } from '$lib/constants';
+import { loadHallOfFameReplay } from '$lib/server/records';
 import type {
 	HallOfFameData,
 	HallOfFameDuoEntry,
@@ -19,7 +20,8 @@ export const GET: RequestHandler = async () => {
 		mostCountersScoredRaw,
 		allMatchesForElo,
 		bestCounterAccuracyRaw,
-		allStatsForBounce
+		allStatsForBounce,
+		replayLists
 	] = await Promise.all([
 		prisma.$queryRaw<Array<{ matchId: number; total: bigint }>>`
 			SELECT s."matchId", COUNT(*) as total
@@ -73,7 +75,8 @@ export const GET: RequestHandler = async () => {
 		prisma.statistics.findMany({
 			where: { matchesPlayed: { gte: MIN_GAMES_FOR_CAREER_STAT } },
 			include: { player: { select: { id: true, name: true } } }
-		})
+		}),
+		loadHallOfFameReplay()
 	]);
 
 	const bestSingleGameAccuracyRaw = await prisma.$queryRaw<
@@ -440,7 +443,8 @@ export const GET: RequestHandler = async () => {
 		worstOpponentAccuracy: [...opponentRows]
 			.sort((a, b) => a.accuracyDelta - b.accuracyDelta)
 			.slice(0, 3)
-			.map((r, i) => toOpponentEntry(r, i + 1, r.accuracyDelta))
+			.map((r, i) => toOpponentEntry(r, i + 1, r.accuracyDelta)),
+		...replayLists
 	};
 
 	return json(response);

@@ -38,7 +38,7 @@
 	</Card.Header>
 	<Card.Content class="flex flex-col">
 		{#if rows.length === 0}
-			<p class="text-sm text-muted-foreground">Pas encore assez de données.</p>
+			<p class="text-sm text-muted-foreground">Pas encore de record</p>
 		{/if}
 		{#each rows as row (row.rank + row.names)}
 			{#if row.href}
@@ -67,7 +67,7 @@
 		<span class="font-display text-sm font-bold tabular-nums">{row.rank}</span>
 	</span>
 	<span class="flex min-w-0 flex-1 flex-col">
-		<span class="line-clamp-2 text-sm font-medium break-words">{row.names}</span>
+		<span class="text-sm font-medium break-words">{row.names}</span>
 		{#if row.sub}<span class="text-xs text-muted-foreground">{row.sub}</span>{/if}
 	</span>
 	<span class="shrink-0 text-right whitespace-nowrap">

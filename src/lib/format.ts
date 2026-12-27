@@ -59,10 +59,15 @@ export function formatRecord(wins: number, losses: number): string {
 	return `${wins}–${losses}`;
 }
 
+/** `0,43`. */
+export function formatDecimal(value: number | null | undefined, digits = 2): string {
+	return isNumber(value) ? decimal(digits).format(value) : EMPTY;
+}
+
 /** `0,43 / partie`. */
 export function formatPerGame(value: number | null | undefined): string {
 	if (!isNumber(value)) return EMPTY;
-	return `${decimal(2).format(value)} / partie`;
+	return `${formatDecimal(value)} / partie`;
 }
 
 /** Plain integer with French grouping: `127`. */
@@ -118,6 +123,13 @@ export function formatMonthTick(date: Date): string {
 		month: 'short',
 		year: date.getMonth() === 0 ? 'numeric' : undefined
 	});
+}
+
+/** `du 14/03/2026 au 11/04/2026`, `le 14/03/2026` within a day, `depuis le 12/12/2026 · en cours`. */
+export function formatPeriod(from: Date | string, to: Date | string, ongoing: boolean): string {
+	const [start, end] = [formatDate(from), formatDate(to)];
+	if (ongoing) return `depuis le ${start} · en cours`;
+	return start === end ? `le ${start}` : `du ${start} au ${end}`;
 }
 
 /** `2 balles`, `1 verre`: French plural for a count. */

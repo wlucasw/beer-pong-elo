@@ -4,7 +4,7 @@
 	import Gamepad from '@lucide/svelte/icons/gamepad-2';
 	import Crown from '@lucide/svelte/icons/crown';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import type { CupAccuracyPoint, PlayerDetail, PlayerStats } from '$lib/types';
+	import type { CupAccuracyPoint, PlayerDetail, PlayerRecordsData, PlayerStats } from '$lib/types';
 	import { goTo } from '$lib/router';
 	import { entryDate, entryHref, entryResultLabel } from '$lib/recent';
 	import { cn } from '$lib/utils';
@@ -31,6 +31,7 @@
 	import MatchupTable from '$lib/components/app/stats/MatchupTable.svelte';
 	import HScroll from '$lib/components/app/stats/HScroll.svelte';
 	import LoadError from '$lib/components/app/stats/LoadError.svelte';
+	import PlayerRecords from '$lib/components/app/stats/PlayerRecords.svelte';
 	import EloChart from '$lib/components/app/charts/EloChart.svelte';
 	import CupAccuracyChart from '$lib/components/app/charts/CupAccuracyChart.svelte';
 
@@ -49,6 +50,9 @@
 	let player = $state<PlayerDetail | null>(null);
 	let stats = $state<PlayerStats | null>(null);
 	let cupAccuracy = $state<CupAccuracyPoint[]>([]);
+	/** Null while loading */
+	let records = $state<PlayerRecordsData | null>(null);
+	let recordsError = $state(false);
 	let loading = $state(true);
 	let loadError = $state(false);
 	let xMode = $state<'index' | 'date'>('index');
@@ -73,8 +77,24 @@
 		}
 	}
 
+	/** On its own, so a failure here doesn't block the page. */
+	async function loadRecords(id: number): Promise<void> {
+		records = null;
+		recordsError = false;
+		try {
+			const res = await fetch(`/api/player/${id}/records`);
+			if (!res.ok) throw new Error();
+			const data: PlayerRecordsData = await res.json();
+			if (id === playerId) records = data;
+		} catch {
+			if (id === playerId) recordsError = true;
+		}
+	}
+
 	$effect(() => {
-		if (Number.isFinite(playerId)) load(playerId);
+		if (!Number.isFinite(playerId)) return;
+		load(playerId);
+		loadRecords(playerId);
 	});
 
 	const clutch = $derived.by(() => {
@@ -186,6 +206,13 @@
 				<p class="text-muted-foreground">Pas encore de partie jouée.</p>
 			{/if}
 		</CollapsibleSection>
+
+		<PlayerRecords
+			{records}
+			error={recordsError}
+			hasPlayed={player.matchesPlayed > 0}
+			onRetry={() => loadRecords(playerId)}
+		/>
 
 		<CollapsibleSection title="Précision par verres restants" icon={Target}>
 			{#if cupAccuracy.some((d) => d.total > 0)}

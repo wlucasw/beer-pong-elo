@@ -313,4 +313,52 @@ export type HallOfFameData = {
 	worstOpponentWinRate: HallOfFameOpponentEntry[];
 	bestOpponentAccuracy: HallOfFameOpponentEntry[];
 	worstOpponentAccuracy: HallOfFameOpponentEntry[];
+} & HallOfFameReplayData;
+
+/** The single match or the series a record comes from: see `entryHref`. */
+export type RecordSource = Pick<RecentEntry, 'kind' | 'id'>;
+
+export type EloRecord = { elo: number; date: string; source: RecordSource };
+/** Consecutive wins or losses. `ongoing`: the player's latest match is part of it. */
+export type StreakRecord = { length: number; from: string; to: string; ongoing: boolean };
+
+type HallOfFamePlayerRow = { rank: number; playerId: number; playerName: string };
+export type HallOfFameEloEntry = HallOfFamePlayerRow & EloRecord;
+export type HallOfFameStreakEntry = HallOfFamePlayerRow & StreakRecord;
+export type HallOfFameEveningEntry = HallOfFamePlayerRow & {
+	/** Day the evening starts, `YYYY-MM-DD`. */
+	evening: string;
+	variation: number;
+	matches: number;
+};
+
+/** Hall of Fame lists that need every match replayed in order. */
+export type HallOfFameReplayData = {
+	highestElo: HallOfFameEloEntry[];
+	lowestElo: HallOfFameEloEntry[];
+	longestWinStreaks: HallOfFameStreakEntry[];
+	longestLosingStreaks: HallOfFameStreakEntry[];
+	bestEvenings: HallOfFameEveningEntry[];
+	worstEvenings: HallOfFameEveningEntry[];
+	/** `value`: win chance of the winners before the match, 0–100. */
+	biggestUpsets: HallOfFameMatchEntry[];
+	/** `value`: most cups the winners were behind. */
+	biggestComebacks: HallOfFameMatchEntry[];
+	/** `value`: shots in a row. */
+	mostHitsInARow: HallOfFamePlayerMatchEntry[];
+	mostMissesInARow: HallOfFamePlayerMatchEntry[];
+};
+
+/** A record set in one match: shots in a row, or cups behind for a comeback. */
+export type SingleMatchRecord = { matchId: number; date: string; value: number };
+
+/** `GET /api/player/:id/records`. Null when the player has no such record. */
+export type PlayerRecordsData = {
+	highestElo: EloRecord | null;
+	lowestElo: EloRecord | null;
+	longestWinStreak: StreakRecord | null;
+	longestLosingStreak: StreakRecord | null;
+	mostHitsInARow: SingleMatchRecord | null;
+	mostMissesInARow: SingleMatchRecord | null;
+	biggestComeback: SingleMatchRecord | null;
 };

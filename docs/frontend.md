@@ -72,6 +72,8 @@ lib/
   format.ts              French number / date formatting (formatPercent, formatElo, formatEvening…)
   evening.ts             eveningStart(): the noon-to-noon rule (history, Elo chart)
   elo-timeline.ts        groups matches and series into evenings for the « Dates » Elo chart
+  hall-of-fame.ts        Hall of Fame tabs and cards
+  player-records.ts      tiles of the player page « Records »
   players.ts             player tags (« LUC ») and side labels
   sides.ts               Side type, SIDE_NAME (« Amine side » / « Robin side »), side colour classes
   stat-colors.ts         colour rules for stats (style guide §10)
@@ -108,17 +110,17 @@ flowchart LR
 
 Routes are declared in `src/lib/router.ts`.
 
-| Path                | Page              | API calls                                                                                                      | Purpose                                       |
-| ------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `/`                 | `HomePage`        | `GET /api/player/whitelist`, `GET /api/match`                                                                  | « Nouvelle partie », resume, page cards       |
-| `/players`          | `PlayersPage`     | `GET /api/player`, `GET /api/player/whitelist`, `POST /api/player`                                             | Leaderboard and « + Ajouter »                 |
-| `/player/:id`       | `PlayerPage`      | `GET /api/player/:id`, `.../statistics`, `.../cup-accuracy`, `.../matchups/opponents`, `.../matchups/partners` | Player card, charts, matchups, recent matches |
-| `/history`          | `HistoryPage`     | `GET /api/match?finished=1`                                                                                    | Finished matches grouped by evening           |
-| `/hall-of-fame`     | `HallOfFamePage`  | `GET /api/halloffame`                                                                                          | Records                                       |
-| `/whitelist`        | `WhitelistPage`   | `GET /api/player`, `GET/POST /api/player/whitelist`                                                            | Tonight's players                             |
-| `/match/setup`      | `MatchSetupPage`  | `GET /api/player`, `GET /api/player/whitelist`, `POST /api/match`                                              | Create a match                                |
-| `/match/:id/record` | `MatchRecordPage` | `GET /api/match/:id`, `.../recap`, `POST /api/shot`, `POST /api/shot/bounce`, `POST .../undo`, `POST .../end`  | Live scoring                                  |
-| `/match/:id/recap`  | `MatchRecapPage`  | `GET /api/match/:id`, `.../recap`, `POST .../recalculate`                                                      | Match stats, shot grid                        |
+| Path                | Page              | API calls                                                                                                                     | Purpose                                       |
+| ------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `/`                 | `HomePage`        | `GET /api/player/whitelist`, `GET /api/match`                                                                                 | « Nouvelle partie », resume, page cards       |
+| `/players`          | `PlayersPage`     | `GET /api/player`, `GET /api/player/whitelist`, `POST /api/player`                                                            | Leaderboard and « + Ajouter »                 |
+| `/player/:id`       | `PlayerPage`      | `GET /api/player/:id`, `.../statistics`, `.../cup-accuracy`, `.../records`, `.../matchups/opponents`, `.../matchups/partners` | Player card, charts, matchups, recent matches |
+| `/history`          | `HistoryPage`     | `GET /api/match?finished=1`                                                                                                   | Finished matches grouped by evening           |
+| `/hall-of-fame`     | `HallOfFamePage`  | `GET /api/halloffame`                                                                                                         | Records                                       |
+| `/whitelist`        | `WhitelistPage`   | `GET /api/player`, `GET/POST /api/player/whitelist`                                                                           | Tonight's players                             |
+| `/match/setup`      | `MatchSetupPage`  | `GET /api/player`, `GET /api/player/whitelist`, `POST /api/match`                                                             | Create a match                                |
+| `/match/:id/record` | `MatchRecordPage` | `GET /api/match/:id`, `.../recap`, `POST /api/shot`, `POST /api/shot/bounce`, `POST .../undo`, `POST .../end`                 | Live scoring                                  |
+| `/match/:id/recap`  | `MatchRecapPage`  | `GET /api/match/:id`, `.../recap`, `POST .../recalculate`                                                                     | Match stats, shot grid                        |
 
 There is no 404 route and no guard. The stats pages (`/players`, `/player/:id`, `/history`, `/hall-of-fame`, `/whitelist`) are lazy-loaded (`() => import(...)`), so the chart library is only downloaded when they open; the home page and match screens are in the main bundle.
 
@@ -179,6 +181,8 @@ In use: alert-dialog, badge, button, card, chart, collapsible, command, dialog, 
 | `stats/Delta`                         | `value`, `higherIsBetter`                                                                   | Signed delta in points, coloured beyond the neutral band                                                         |
 | `stats/MatchupTable`                  | `playerId`, `kind` (`'opponents'` \| `'partners'`)                                          | Fetches `.../matchups/<kind>` and renders the sortable table                                                     |
 | `stats/HallOfFameCard`                | `title`, `subtitle`, `icon`, `rows: HofRow[]`                                               | One Hall of Fame category, rows link to a recap or player                                                        |
+| `stats/TabBar`                        | `tabs`, `value`, `label`                                                                    | Page tabs with an amber underline, scrolls sideways on phone; inside a `Tabs.Root`                               |
+| `stats/PlayerRecords`                 | `records`, `error`, `hasPlayed`, `onRetry`                                                  | « Records » section of the player page                                                                           |
 | `stats/EmptyState`, `stats/LoadError` | `icon`, `title`, `action` / `what`, `onRetry`                                               | Empty list and failed load                                                                                       |
 | `charts/EloChart`                     | `matches: RecentEntry[]`, `xMode` (`'index'` \| `'date'`), `startingElo`                    | Elo line, reference at 1 000, tooltip with opponents and change; renders `EloDateChart` when `xMode` is `'date'` |
 | `charts/EloDateChart`                 | `matches: RecentEntry[]`, `config`, `startingElo`, `class`                                  | Step line with one point and one min–max bar per evening                                                         |
@@ -303,11 +307,12 @@ After `POST .../end` the page goes to the recap. If the request fails, an error 
 | Header                                  | Name (« Chef de projet » above Robin, a gold crown after Amine), record `wins–losses` and Winrate, Elo on an LED panel                                                                                                |
 | Stat tiles                              | « Parties », « Winrate », « Précision », « Précision de contre », « Clutch (≤ 3 verres) », « Rebonds par partie », « Score de défense » ([glossary › Stats](glossary.md#stats)); tiles with « i » show the definition |
 | « Elo au fil du temps » (open)          | `EloChart`; segmented control « Parties » (one point per match or series) / « Dates » (one point per evening)                                                                                                         |
+| « Records » (open)                      | `PlayerRecords`: 7 tiles (highest / lowest Elo, win / losing streak, hits / misses in a row, biggest comeback) with the date; tiles from one match or series open it. Loads on its own, with its own error state.     |
 | « Précision par verres restants »       | `CupAccuracyChart`                                                                                                                                                                                                    |
 | « Par adversaire » / « Par partenaire » | `MatchupTable`: « V–D », « Winrate », « Ma préc. », « Préc. adv. / part. », « Δ préc. », « Δ WR »                                                                                                                     |
 | « Parties récentes »                    | Every finished match, newest first: date, opponents, « Victoire » / « Défaite », Elo change. Click → recap.                                                                                                           |
 
-All sections except the Elo chart start closed.
+All sections except the Elo chart and « Records » start closed.
 
 ### EPIC 9: Hall of Fame
 
@@ -315,7 +320,18 @@ All sections except the Elo chart start closed.
 | ---------------- | --------------------------------- |
 | `HallOfFamePage` | `/hall-of-fame`, « Hall of Fame » |
 
-16 `HallOfFameCard`s (1 column on phone, 2 on desktop), each a top 3 from `GET /api/halloffame` (see [backend.md › Hall of Fame](backend.md#hall-of-fame)): longest / shortest games (in shots), bounces per game, counters in one game (match and player), biggest Elo swing, career counter accuracy, best single-game accuracy, best / worst duos (win rate and accuracy) and best / worst opponents (win rate and accuracy). Thresholds are shown as subtitles; duo and opponent values are differences in percentage points (« pts »). Rows open the match recap or the player page.
+26 `HallOfFameCard`s (1 column on phone, 2 on desktop) in 6 tabs, each a top 3 from a single `GET /api/halloffame` (see [backend.md › Hall of Fame](backend.md#hall-of-fame)). Tabs and cards are described in one array, `HALL_OF_FAME_TABS` in `src/lib/hall-of-fame.ts`.
+
+| Tab                   | Cards                                                                             |
+| --------------------- | --------------------------------------------------------------------------------- |
+| « Parties » (default) | Longest / shortest games, counters in one game, biggest Elo swing, biggest upsets |
+| « Exploits »          | Best single-game accuracy, counters by one player, hits in a row, comebacks       |
+| « Carrière »          | Highest Elo, win streaks, best evenings, counter accuracy, bounces per game       |
+| « Duos »              | Best / worst duos (win rate and accuracy)                                         |
+| « Face-à-face »       | Best / worst opponents (win rate and accuracy)                                    |
+| « Hall of Shame »     | Losing streaks, misses in a row, worst evenings, lowest Elo                       |
+
+The open tab is kept in `sessionStorage`, so coming back from a recap returns to it. Thresholds are shown as subtitles; duo and opponent values are differences in percentage points (« pts »). Rows open the match recap or the player page.
 
 ### EPIC 10: Navigation & home
 
