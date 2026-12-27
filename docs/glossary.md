@@ -41,7 +41,7 @@ Domain vocabulary shared by the pages and the API. When the UI and the code use 
 | **Elo variation** (`eloVariationTeamA/B`)   | « Variation d'Elo »        | Points each player of the side gained or lost in that match. Stored on `Match`.                                                                                                                                                     |
 | **Recap**                                   | « Récapitulatif #id »      | `/match/:id/recap`: per-side stats and the shot grid.                                                                                                                                                                               |
 | **Recalculate rounds**                      | « Recalculer les manches » | Recap-page tool (⚙️ button) that recomputes `round` / `isCounter` of every shot of the match for a given number of balls, or resets them (« Réinitialiser les manches »).                                                           |
-| **Evening**                                 | « 🗓 dd/mm-dd/mm yyyy »    | History groups matches by evening: a day runs from **noon to noon** (`getSessionKey` in `HistoryPage.svelte`).                                                                                                                      |
+| **Evening**                                 | « 🗓 dd/mm-dd/mm yyyy »    | History groups matches by evening: a day runs from **noon to noon** (`eveningStart()` in `src/lib/evening.ts`).                                                                                                                     |
 
 ## Stats
 

@@ -19,6 +19,7 @@
 		formatTime,
 		plural
 	} from '$lib/format';
+	import { eveningStart } from '$lib/evening';
 	import { winrateClass } from '$lib/stat-colors';
 	import * as Card from '$lib/components/ui/card';
 	import * as Collapsible from '$lib/components/ui/collapsible';
@@ -78,12 +79,6 @@
 
 	onMount(load);
 
-	// An evening runs from noon to noon: shift by 12h and use the local date
-	function eveningStart(date: Date): Date {
-		const shifted = new Date(date.getTime() - 12 * 60 * 60 * 1000);
-		return new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate());
-	}
-
 	function playerStats(evening: MatchLite[]): PlayerStat[] {
 		const stats: Record<string, PlayerStat> = {};
 		const ensure = (name: string) =>
@@ -110,7 +105,8 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const byKey = new Map<string, Evening>();
 		const eveningOf = (date: string) => {
-			const start = eveningStart(new Date(date));
+			const start = eveningStart(date);
+			start.setHours(0, 0, 0, 0); // groups are keyed by the day the evening starts
 			const key = start.toISOString();
 			if (!byKey.has(key)) byKey.set(key, { key, start, games: [], cards: [], playerStats: [] });
 			return byKey.get(key)!;

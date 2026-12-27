@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { AreaChart, Points, Rule } from 'layerchart';
-	import { scaleLinear, scaleTime } from 'd3-scale';
+	import { scaleLinear } from 'd3-scale';
 	import * as Chart from '$lib/components/ui/chart';
 	import ChartDataTooltip from './ChartDataTooltip.svelte';
+	import EloDateChart from './EloDateChart.svelte';
 	import type { RecentEntry } from '$lib/types';
 	import { entryDate, entryResultLabel } from '$lib/recent';
 	import { cn } from '$lib/utils';
-	import { formatDate, formatElo, formatSigned, formatTime } from '$lib/format';
+	import { formatDate, formatElo, formatSigned } from '$lib/format';
 
-	// « Elo au fil du temps » (style guide §9.19): amber line, 10 % area, dashed 1 000 reference
+	// « Elo au fil du temps » (style guide §9.19): amber line, 10 % area, dashed 1 000 reference.
+	// « Dates » mode is a chart of its own: EloDateChart.
 	let {
 		matches,
 		xMode = 'index',
@@ -72,85 +74,81 @@
 		];
 	});
 
-	/** All games within a day: label the date axis with times instead of identical dates */
-	const sameDay = $derived(
-		series.length > 1 &&
-			series[series.length - 1].date.getTime() - series[0].date.getTime() < 24 * 60 * 60 * 1000
-	);
-
-	function formatX(v: number | Date): string {
-		if (v instanceof Date) return sameDay ? formatTime(v) : formatDate(v).slice(0, 5);
-		return Number.isInteger(v) ? String(v) : '';
-	}
+	const formatIndex = (v: number): string => (Number.isInteger(v) ? String(v) : '');
 
 	const config = { elo: { label: 'Elo', color: 'var(--chart-1)' } } satisfies Chart.ChartConfig;
+	const containerClass = 'aspect-auto h-64 w-full';
 </script>
 
-<Chart.Container {config} class="aspect-auto h-64 w-full">
-	<AreaChart
-		data={series}
-		x={xMode === 'date' ? 'date' : 'index'}
-		xScale={xMode === 'date' ? scaleTime() : scaleLinear()}
-		y="elo"
-		{yDomain}
-		yNice={false}
-		series={[{ key: 'elo', label: 'Elo', color: 'var(--chart-1)' }]}
-		axis
-		grid={{ y: true, x: false }}
-		points={false}
-		padding={{ left: 40, bottom: 24, top: 8, right: 8 }}
-		props={{
-			area: { fillOpacity: 0.1, y0: () => yDomain[0], line: { class: 'stroke-2' } },
-			xAxis: { format: formatX, ticks: 4 },
-			yAxis: { format: (v: number) => formatElo(v), ticks: 5 }
-		}}
-	>
-		{#snippet belowMarks()}
-			<Rule
-				y={startingElo}
-				class="stroke-(--chart-5)! [stroke-width:1.5px]! [stroke-dasharray:4_4]"
-			/>
-		{/snippet}
-		{#snippet aboveMarks()}
-			{#if seriesPoints.length}
-				<Points
-					data={seriesPoints}
-					r={4.5}
-					class="fill-foreground stroke-background [stroke-width:2px]"
+{#if xMode === 'date'}
+	<EloDateChart {matches} {config} {startingElo} class={containerClass} />
+{:else}
+	<Chart.Container {config} class={containerClass}>
+		<AreaChart
+			data={series}
+			x="index"
+			xScale={scaleLinear()}
+			y="elo"
+			{yDomain}
+			yNice={false}
+			series={[{ key: 'elo', label: 'Elo', color: 'var(--chart-1)' }]}
+			axis
+			grid={{ y: true, x: false }}
+			points={false}
+			padding={{ left: 40, bottom: 24, top: 8, right: 8 }}
+			props={{
+				area: { fillOpacity: 0.1, y0: () => yDomain[0], line: { class: 'stroke-2' } },
+				xAxis: { format: formatIndex, ticks: 4 },
+				yAxis: { format: (v: number) => formatElo(v), ticks: 5 }
+			}}
+		>
+			{#snippet belowMarks()}
+				<Rule
+					y={startingElo}
+					class="stroke-(--chart-5)! [stroke-width:1.5px]! [stroke-dasharray:4_4]"
 				/>
-			{/if}
-		{/snippet}
-		{#snippet tooltip()}
-			<ChartDataTooltip>
-				{#snippet point(p: Point)}
-					<div class="flex w-full flex-col gap-0.5">
-						<span class="font-medium text-foreground">
-							{#if p.index === 0}
-								Départ
-							{:else if p.seriesLabel}
-								{p.seriesLabel} · {formatDate(p.date)}
-							{:else}
-								Partie {p.index} · {formatDate(p.date)}
+			{/snippet}
+			{#snippet aboveMarks()}
+				{#if seriesPoints.length}
+					<Points
+						data={seriesPoints}
+						r={4.5}
+						class="fill-foreground stroke-background [stroke-width:2px]"
+					/>
+				{/if}
+			{/snippet}
+			{#snippet tooltip()}
+				<ChartDataTooltip>
+					{#snippet point(p: Point)}
+						<div class="flex w-full flex-col gap-0.5">
+							<span class="font-medium text-foreground">
+								{#if p.index === 0}
+									Départ
+								{:else if p.seriesLabel}
+									{p.seriesLabel} · {formatDate(p.date)}
+								{:else}
+									Partie {p.index} · {formatDate(p.date)}
+								{/if}
+							</span>
+							{#if p.opponents}
+								<span class="text-muted-foreground">Contre {p.opponents}</span>
 							{/if}
-						</span>
-						{#if p.opponents}
-							<span class="text-muted-foreground">Contre {p.opponents}</span>
-						{/if}
-						<span class="tabular-nums">
-							Elo {formatElo(p.elo)}
-							{#if p.variation !== null}
-								<span
-									class={cn(
-										'font-semibold',
-										p.variation > 0 && 'text-hit',
-										p.variation < 0 && 'text-negative'
-									)}>({formatSigned(p.variation)})</span
-								>
-							{/if}
-						</span>
-					</div>
-				{/snippet}
-			</ChartDataTooltip>
-		{/snippet}
-	</AreaChart>
-</Chart.Container>
+							<span class="tabular-nums">
+								Elo {formatElo(p.elo)}
+								{#if p.variation !== null}
+									<span
+										class={cn(
+											'font-semibold',
+											p.variation > 0 && 'text-hit',
+											p.variation < 0 && 'text-negative'
+										)}>({formatSigned(p.variation)})</span
+									>
+								{/if}
+							</span>
+						</div>
+					{/snippet}
+				</ChartDataTooltip>
+			{/snippet}
+		</AreaChart>
+	</Chart.Container>
+{/if}

@@ -109,6 +109,17 @@ export function formatEvening(start: Date): string {
 	return `Soirée du ${startLabel} au ${end.getDate()} ${monthYear(end)}`;
 }
 
+/** `nov.`, with the year on January (`janv. 2026`), for month axes. Other days: `21 déc.`. */
+export function formatMonthTick(date: Date): string {
+	if (date.getDate() !== 1) {
+		return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+	}
+	return date.toLocaleDateString('fr-FR', {
+		month: 'short',
+		year: date.getMonth() === 0 ? 'numeric' : undefined
+	});
+}
+
 /** `2 balles`, `1 verre`: French plural for a count. */
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
 	return `${count} ${count > 1 ? pluralForm : singular}`;

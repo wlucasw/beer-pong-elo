@@ -25,17 +25,17 @@ A client-side single-page app: Svelte 5 pages in `src/lib/pages/`, routed in the
 
 ### Stack
 
-| Concern           | Library                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Framework         | Svelte 5 with runes (`$props()`, `$state()`, `$derived()`). `MatchRecordPage` still uses the legacy syntax (`$:`) for its round logic. |
-| Routing           | `sv-router` 0.13 (`src/lib/router.ts`), inside one SvelteKit catch-all page with `ssr = false`                                         |
-| HTTP              | native `fetch('/api/...')`, called directly from pages and components                                                                  |
-| State             | none shared: each page keeps its own variables and fetches on mount                                                                    |
-| Component library | shadcn-svelte (style « nova », bits-ui 2), copied into `src/lib/components/ui/`; vaul-svelte (drawers), svelte-sonner (toasts)         |
-| Styling           | Tailwind CSS 4 with the style guide tokens in `src/app.css`; mode-watcher for dark / light (dark by default)                           |
-| Charts            | LayerChart 2 through the shadcn `Chart` component (`src/lib/components/app/charts/`), `d3-scale` for the x scales                      |
-| Icons             | `@lucide/svelte`, imported one by one (`@lucide/svelte/icons/trophy`)                                                                  |
-| Fonts             | Inter and Barlow Condensed (`@fontsource`), DSEG7 Classic for LED digits (`static/fonts/`)                                             |
+| Concern           | Library                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework         | Svelte 5 with runes (`$props()`, `$state()`, `$derived()`). `MatchRecordPage` still uses the legacy syntax (`$:`) for its round logic.                        |
+| Routing           | `sv-router` 0.13 (`src/lib/router.ts`), inside one SvelteKit catch-all page with `ssr = false`                                                                |
+| HTTP              | native `fetch('/api/...')`, called directly from pages and components                                                                                         |
+| State             | none shared: each page keeps its own variables and fetches on mount                                                                                           |
+| Component library | shadcn-svelte (style « nova », bits-ui 2), copied into `src/lib/components/ui/`; vaul-svelte (drawers), svelte-sonner (toasts)                                |
+| Styling           | Tailwind CSS 4 with the style guide tokens in `src/app.css`; mode-watcher for dark / light (dark by default)                                                  |
+| Charts            | LayerChart 2 through the shadcn `Chart` component (`src/lib/components/app/charts/`), `d3-scale`, `d3-shape` and `d3-time` for scales, curves and month ticks |
+| Icons             | `@lucide/svelte`, imported one by one (`@lucide/svelte/icons/trophy`)                                                                                         |
+| Fonts             | Inter and Barlow Condensed (`@fontsource`), DSEG7 Classic for LED digits (`static/fonts/`)                                                                    |
 
 The visual rules (colours, type, spacing, components, copy) live in [STYLE_GUIDE.md](STYLE_GUIDE.md), next to this page. This page says where they are implemented.
 
@@ -70,6 +70,8 @@ lib/
   components/app/charts/ LayerChart charts (Elo, cup accuracy)
   hooks/                 isPhone media query
   format.ts              French number / date formatting (formatPercent, formatElo, formatEvening…)
+  evening.ts             eveningStart(): the noon-to-noon rule (history, Elo chart)
+  elo-timeline.ts        groups matches and series into evenings for the « Dates » Elo chart
   players.ts             player tags (« LUC ») and side labels
   sides.ts               Side type, SIDE_NAME (« Amine side » / « Robin side »), side colour classes
   stat-colors.ts         colour rules for stats (style guide §10)
@@ -151,35 +153,36 @@ In use: alert-dialog, badge, button, card, chart, collapsible, command, dialog, 
 
 ### Project components (`src/lib/components/app/`)
 
-| Component                             | Props                                                                                       | Role                                                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `AppHeader`, `BottomNav`, `nav.ts`    | none                                                                                        | Top bar (desktop: all entries + theme switch) and bottom tab bar (phone). Entries in `MAIN_NAV` / `MORE_NAV` |
-| `ThemeToggle`                         | none                                                                                        | Dark / light switch (mode-watcher)                                                                           |
-| `ResponsiveSheet`                     | `open` (bind), `title`, `description`, `children`, `footer`                                 | Bottom drawer on phone, dialog on desktop                                                                    |
-| `LedNumber`                           | `value`, `digits`, `label`, `class`                                                         | DSEG7 digits over unlit « 8 »s                                                                               |
-| `Stepper`                             | `value` (bind), `min`, `max`, `label`                                                       | − / value / + number input                                                                                   |
-| `SideDot`                             | `side`                                                                                      | Small dot in the side colour                                                                                 |
-| `PlayerPicker`                        | `side`, `players`, `tags`, `selected` (bind), `takenByOther`                                | Searchable multi-select with chips; players on the other side show « Déjà Robin side »                       |
-| `Scoreboard`                          | `matchId`, `round`, `sides`, `scores`, `activeSide`, `canUndo`, `onBack`, `onUndo`, `onEnd` | Record page header: side labels, LED scores, « Annuler », « Terminer »                                       |
-| `TurnBanner`                          | `side`, `names`, `ballsLeft`, `counterCups`                                                 | Counter banner on the record page                                                                            |
-| `CupRack`                             | `selectedCups`, `isHit`, `isLastStanding`, `onSelect`                                       | The 10-cup triangle                                                                                          |
-| `ShotButtons`                         | `side`, `players`, `selectedCount`, `busy`, `onShot`                                        | « Touché » / « Raté » / « Rebond » per player                                                                |
-| `EndMatchSheet`                       | `open` (bind), `sideNames`, `busy`, `onConfirm(winner, remainingA?, remainingB?)`           | « Qui a gagné ? » with tabs « Fin de partie » / « Fin rapide »                                               |
-| `RecapGrid`                           | `shots`, `sidePlayers`, `currentRound`, `followLatest`                                      | Shot grid by turn, or one column per shot for legacy matches (see [rounds.md §7](rounds.md#7-display))       |
-| `PlayerAccuracyList`                  | `shots`, `sidePlayers`, `tags`                                                              | Live accuracy per player                                                                                     |
-| `SideRecapCard`                       | `side`, `players`, `shots`, `tags`, `result`, `eloVariation`                                | Recap per side: result badge, Elo change, Tirs / Verres rentrés / Précision, per-player lines                |
-| `RecalculateRounds`                   | `matchId`, `initialShotsByMatch`, `onDone(match, shots)`                                    | « Recalculer les manches » / « Réinitialiser les manches » (confirmed)                                       |
-| `stats/CollapsibleSection`            | `title`, `icon`, `open` (bind), `actions`, `children`                                       | Card with a Barlow title and chevron                                                                         |
-| `stats/StatTile`                      | `label`, `value`, `info`, `extra`                                                           | Neutral stat tile, optional definition popover                                                               |
-| `stats/SortableHead`                  | `active`, `ascending`, `onSort`, `align`                                                    | Sortable table header with arrow and `aria-sort`                                                             |
-| `stats/HScroll`                       | `children`                                                                                  | Horizontal scroll with a right-edge fade                                                                     |
-| `stats/RankChip`                      | `rank`, `podium`                                                                            | Rank circle, gold / silver / bronze for 1–3                                                                  |
-| `stats/Delta`                         | `value`, `higherIsBetter`                                                                   | Signed delta in points, coloured beyond the neutral band                                                     |
-| `stats/MatchupTable`                  | `playerId`, `kind` (`'opponents'` \| `'partners'`)                                          | Fetches `.../matchups/<kind>` and renders the sortable table                                                 |
-| `stats/HallOfFameCard`                | `title`, `subtitle`, `icon`, `rows: HofRow[]`                                               | One Hall of Fame category, rows link to a recap or player                                                    |
-| `stats/EmptyState`, `stats/LoadError` | `icon`, `title`, `action` / `what`, `onRetry`                                               | Empty list and failed load                                                                                   |
-| `charts/EloChart`                     | `matches: RecentMatch[]`, `xMode` (`'index'` \| `'date'`), `startingElo`                    | Elo line, reference at 1 000, tooltip with opponents and change                                              |
-| `charts/CupAccuracyChart`             | `data: CupAccuracyPoint[]`                                                                  | Accuracy per cups remaining, clutch range (≤ 3) in amber                                                     |
+| Component                             | Props                                                                                       | Role                                                                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `AppHeader`, `BottomNav`, `nav.ts`    | none                                                                                        | Top bar (desktop: all entries + theme switch) and bottom tab bar (phone). Entries in `MAIN_NAV` / `MORE_NAV`     |
+| `ThemeToggle`                         | none                                                                                        | Dark / light switch (mode-watcher)                                                                               |
+| `ResponsiveSheet`                     | `open` (bind), `title`, `description`, `children`, `footer`                                 | Bottom drawer on phone, dialog on desktop                                                                        |
+| `LedNumber`                           | `value`, `digits`, `label`, `class`                                                         | DSEG7 digits over unlit « 8 »s                                                                                   |
+| `Stepper`                             | `value` (bind), `min`, `max`, `label`                                                       | − / value / + number input                                                                                       |
+| `SideDot`                             | `side`                                                                                      | Small dot in the side colour                                                                                     |
+| `PlayerPicker`                        | `side`, `players`, `tags`, `selected` (bind), `takenByOther`                                | Searchable multi-select with chips; players on the other side show « Déjà Robin side »                           |
+| `Scoreboard`                          | `matchId`, `round`, `sides`, `scores`, `activeSide`, `canUndo`, `onBack`, `onUndo`, `onEnd` | Record page header: side labels, LED scores, « Annuler », « Terminer »                                           |
+| `TurnBanner`                          | `side`, `names`, `ballsLeft`, `counterCups`                                                 | Counter banner on the record page                                                                                |
+| `CupRack`                             | `selectedCups`, `isHit`, `isLastStanding`, `onSelect`                                       | The 10-cup triangle                                                                                              |
+| `ShotButtons`                         | `side`, `players`, `selectedCount`, `busy`, `onShot`                                        | « Touché » / « Raté » / « Rebond » per player                                                                    |
+| `EndMatchSheet`                       | `open` (bind), `sideNames`, `busy`, `onConfirm(winner, remainingA?, remainingB?)`           | « Qui a gagné ? » with tabs « Fin de partie » / « Fin rapide »                                                   |
+| `RecapGrid`                           | `shots`, `sidePlayers`, `currentRound`, `followLatest`                                      | Shot grid by turn, or one column per shot for legacy matches (see [rounds.md §7](rounds.md#7-display))           |
+| `PlayerAccuracyList`                  | `shots`, `sidePlayers`, `tags`                                                              | Live accuracy per player                                                                                         |
+| `SideRecapCard`                       | `side`, `players`, `shots`, `tags`, `result`, `eloVariation`                                | Recap per side: result badge, Elo change, Tirs / Verres rentrés / Précision, per-player lines                    |
+| `RecalculateRounds`                   | `matchId`, `initialShotsByMatch`, `onDone(match, shots)`                                    | « Recalculer les manches » / « Réinitialiser les manches » (confirmed)                                           |
+| `stats/CollapsibleSection`            | `title`, `icon`, `open` (bind), `actions`, `children`                                       | Card with a Barlow title and chevron                                                                             |
+| `stats/StatTile`                      | `label`, `value`, `info`, `extra`                                                           | Neutral stat tile, optional definition popover                                                                   |
+| `stats/SortableHead`                  | `active`, `ascending`, `onSort`, `align`                                                    | Sortable table header with arrow and `aria-sort`                                                                 |
+| `stats/HScroll`                       | `children`                                                                                  | Horizontal scroll with a right-edge fade                                                                         |
+| `stats/RankChip`                      | `rank`, `podium`                                                                            | Rank circle, gold / silver / bronze for 1–3                                                                      |
+| `stats/Delta`                         | `value`, `higherIsBetter`                                                                   | Signed delta in points, coloured beyond the neutral band                                                         |
+| `stats/MatchupTable`                  | `playerId`, `kind` (`'opponents'` \| `'partners'`)                                          | Fetches `.../matchups/<kind>` and renders the sortable table                                                     |
+| `stats/HallOfFameCard`                | `title`, `subtitle`, `icon`, `rows: HofRow[]`                                               | One Hall of Fame category, rows link to a recap or player                                                        |
+| `stats/EmptyState`, `stats/LoadError` | `icon`, `title`, `action` / `what`, `onRetry`                                               | Empty list and failed load                                                                                       |
+| `charts/EloChart`                     | `matches: RecentEntry[]`, `xMode` (`'index'` \| `'date'`), `startingElo`                    | Elo line, reference at 1 000, tooltip with opponents and change; renders `EloDateChart` when `xMode` is `'date'` |
+| `charts/EloDateChart`                 | `matches: RecentEntry[]`, `config`, `startingElo`, `class`                                  | Step line with one point and one min–max bar per evening                                                         |
+| `charts/CupAccuracyChart`             | `data: CupAccuracyPoint[]`                                                                  | Accuracy per cups remaining, clutch range (≤ 3) in amber                                                         |
 
 ### Colours for stats
 
@@ -299,7 +302,7 @@ After `POST .../end` the page goes to the recap. If the request fails, an error 
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Header                                  | Name (« Chef de projet » above Robin, a gold crown after Amine), record `wins–losses` and Winrate, Elo on an LED panel                                                                                                |
 | Stat tiles                              | « Parties », « Winrate », « Précision », « Précision de contre », « Clutch (≤ 3 verres) », « Rebonds par partie », « Score de défense » ([glossary › Stats](glossary.md#stats)); tiles with « i » show the definition |
-| « Elo au fil du temps » (open)          | `EloChart`; segmented control « Parties » / « Dates » switches the x axis                                                                                                                                             |
+| « Elo au fil du temps » (open)          | `EloChart`; segmented control « Parties » (one point per match or series) / « Dates » (one point per evening)                                                                                                         |
 | « Précision par verres restants »       | `CupAccuracyChart`                                                                                                                                                                                                    |
 | « Par adversaire » / « Par partenaire » | `MatchupTable`: « V–D », « Winrate », « Ma préc. », « Préc. adv. / part. », « Δ préc. », « Δ WR »                                                                                                                     |
 | « Parties récentes »                    | Every finished match, newest first: date, opponents, « Victoire » / « Défaite », Elo change. Click → recap.                                                                                                           |

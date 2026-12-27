@@ -81,4 +81,4 @@ Both are clamped to `0`–`10`. They are used for the calculation only and **not
 
 ## 7. Chart
 
-`EloVariationChart.svelte` (player page, « 📈 Elo au fil du temps ») starts at 1000 and adds each finished match's `eloVariation` in date order. A match with no stored variation (ended before December 2025 and not backfilled) counts as 0, so the curve may not end at the player's current Elo.
+`EloChart.svelte` (player page, « Elo au fil du temps ») starts at 1000 and adds the `eloVariation` of each finished match or series in date order: one point each in « Parties » mode. In « Dates » mode, `EloDateChart.svelte` groups them by **evening** (noon to noon, `src/lib/elo-timeline.ts`): one point per evening at its final Elo, with a bar from the lowest to the highest Elo reached. A series belongs to the evening it **ended** in, when the Elo moved. A match with no stored variation (ended before December 2025 and not backfilled) counts as 0, so the curve may not end at the player's current Elo.

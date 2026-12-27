@@ -452,7 +452,9 @@ The heart of the match screens. Always dark (`--bp-board-*`), sticky at the top 
 
 ### 9.19 Charts (LayerChart via shadcn `Chart`)
 
-- **Elo au fil du temps:** line `--chart-1` (amber), 2px, points only on hover/selection; area fill 10% amber; reference line at 1 000 dashed `--chart-5`; axes `muted-foreground` 12px; tooltip card with date, opponent(s), variation (signed, colored). Toggle « Par date » as a segmented control (`Parties` / `Dates`).
+- **Elo au fil du temps:** line `--chart-1` (amber), 2px, points only on hover/selection; reference line at 1 000 dashed `--chart-5`; axes `muted-foreground` 12px. Segmented control `Parties` / `Dates`:
+  - **Parties:** one point per match or series; area fill 10% amber; tooltip card with date, opponent(s), variation (signed, colored).
+  - **Dates:** one point per evening (noon to noon), no area fill. Step line at the Elo of the end of each evening, from 1 000 to today, ending with a dot at the current Elo. Behind it, a range bar per evening (amber at 35%, 5px wide, 3px on phone) from the lowest to the highest Elo reached. X axis: first of the month, year on January (« nov. », « janv. 2026 »), at least 64px per label. Y axis: bounds rounded to 100, 1 000 always in view. Hover or tap selects the nearest evening only: one dot, one vertical line, and a tooltip with the evening, Elo before → after with the change, games with the record, min. and max. No opponents.
 - **Précision par verres restantes:** neutral bars (`--chart-5` at 60%), the clutch range (3 → 1) in amber, value labels above bars in `text-xs`, x-axis label « Verres restants (adversaire) ». No red→green gradient.
 - Side-comparison charts (future) use `--chart-2` / `--chart-3`.
 
